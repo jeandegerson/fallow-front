@@ -1,5 +1,6 @@
 // Shared deterministic game rules: browser practice and authoritative multiplayer server.
 export const WORLD={x:62,z:56};
+export const SPRINT_SPEED=6.9;
 export const WALLS=[];
 const add=(x,z,w,d,h=3,type='stone')=>WALLS.push({x,z,w,d,h,type});
 function house(x,z,w,d,broken=false){
@@ -26,7 +27,7 @@ export function move(p,dt){let i=p.input;if(!p.alive||!i)return;
  let x=clamp(i.mx||0,-1,1),z=clamp(i.mz||0,-1,1),m=Math.max(1,mag(x,z));
  p.yaw=Number.isFinite(i.yaw)?i.yaw:p.yaw;p.pitch=clamp(i.pitch||0,-.9,.9);
  p.crouch=!!i.crouch;p.aim=!!i.aim;p.sprint=!!i.sprint&&z>0&&!p.aim&&!p.crouch;
- let speed=p.crouch?2.05:p.aim?2.8:p.sprint?6.4:4.1;
+ let speed=p.crouch?2.05:p.aim?2.8:p.sprint?SPRINT_SPEED:4.1;
  let heading=Number.isFinite(i.heading)?i.heading:p.yaw;let dx=(Math.cos(heading)*x+Math.sin(heading)*z)*speed*dt/m,dz=(-Math.sin(heading)*x+Math.cos(heading)*z)*speed*dt/m;
  if(!blocked(p.x+dx,p.z))p.x+=dx;if(!blocked(p.x,p.z+dz))p.z+=dz;
  p.moving=mag(x,z)>.08;}

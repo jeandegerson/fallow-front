@@ -1,4 +1,5 @@
-import {WALLS,HOUSES,WORLD,clamp,rayBox} from './sim.js';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED} from './sim.js?v=8';
+import {reloadPose,RELOAD_SECONDS} from './life-motion.js';
 import {blendPose,spring,twoBoneMid} from './presentation.js?v=5';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js';
@@ -394,11 +395,23 @@ export class Field {
   const dx=(q.x-root.position.x)*f,dz=(q.z-root.position.z)*f,dist=Math.hypot(dx,dz);
   root.position.x+=dx;root.position.z+=dz;
   // Match The Coming World's smooth gait envelope and independent heading.
-  const speed=c.speed=blendPose(c.speed||0,Math.min(6.4,dist/dt),dt,18,18);
+  const priorSpeed=c.speed||0,rawSpeed=Math.min(SPRINT_SPEED,dist/dt);
+  const speed=c.speed=blendPose(priorSpeed,rawSpeed,dt,18,18);
+  const stop=c.motion.stop??(c.motion.stop={x:0,v:0,latch:false,peak:0});
+  stop.peak=Math.max(rawSpeed,stop.peak*Math.exp(-dt*1.25));
+  if(stop.peak>4.7&&rawSpeed<4.25&&priorSpeed>rawSpeed+.45&&!stop.latch){stop.x=Math.min(1,stop.x+.49);stop.v=Math.min(15,stop.v+10);stop.latch=true}
+  if(rawSpeed>5.0&&q.moving!==false)stop.latch=false;
+  [stop.x,stop.v]=spring(stop.x,stop.v,0,dt,14,.53);const brake=clamp(stop.x,-.19,1);
   c.duck=blendPose(c.duck,Number(!!q.crouch),dt,11,8);
   c.ready=Math.max(0,(c.ready||0)-dt);
   c.weight=blendPose(c.weight,Number(!!q.aim||!!q.visualReady||c.ready>0),dt,14,7);
   c.load=blendPose(c.load,Number(!!q.reloadUntil),dt,12,9);
+  if(q.reloadUntil){
+   if(c.reloadToken!==q.reloadUntil){c.reloadToken=q.reloadUntil;c.reloadProgress=0}
+   c.reloadProgress=Number.isFinite(q.visualClock)?clamp(1-(q.reloadUntil-q.visualClock)/RELOAD_SECONDS,0,1):clamp(c.reloadProgress+dt/RELOAD_SECONDS,0,1);
+  }else{c.reloadToken=0;c.reloadProgress=0}
+  const loading=q.reloadUntil?reloadPose(c.reloadProgress):{lower:0,free:0,turn:0,inspect:0};
+
   if(dist>.001&&speed>.10)c.travelYaw=Math.atan2(dx,dz);
   // When relaxed, turn the character toward travel, like The Coming World.
   // Ready/aim animations turn back toward the camera; inputs and camera stay untouched.
@@ -412,7 +425,7 @@ export class Field {
   const paceTarget=clamp((speed-2.25)/2.35,0,1)*(1-c.duck)*(reverse?0:1);
   c.pace+=clamp(paceTarget-c.pace,-dt*3.2,dt*2.1); // original TCW pace slew
   // FF has a faster maximum sprint. At speeds through TCW's range the gait is exact.
-  const cadence=1+clamp((speed-4.6)/1.8,0,1)*.22;
+  const cadence=1+clamp((speed-4.6)/(SPRINT_SPEED-4.6),0,1)*.29;
   const gait=comingWorldGait(c.gait,Math.min(1,speed/2.25),c.pace,dt,reverse,cadence);
   c.phase=c.gait.phase;
   const d=c.duck,w=gait.stride,carry=1-c.weight;
@@ -435,15 +448,15 @@ export class Field {
   // Secondary inertia belongs to the upper body, leaving the TCW foot cycle intact.
   const leanZ=springTo('accelerationLean',clamp(localAZ*.011,-.14,.14),15,.64);
   const leanX=springTo('turnLean',clamp(-localAX*.010,-.13,.13),15,.64);
-  const brace=c.weight*(1-.43*w)*(1-.50*d);
+  const brace=c.weight*(1-.43*w)*(1-.50*d)*(1-.8*loading.lower);
   const roll=body.roll+leanX+.19*localHitX*flinch+.045*recoil;
-  const twist=body.yaw+.17*brace+.13*localHitX*flinch;
+  const twist=body.yaw+.17*brace+.13*localHitX*flinch-.12*loading.turn;
 
   // TCW uses .364m upper/lower segments, and the same 0.06m hip drop.
   // FF boots have a slightly different sole thickness (+.011m), and crouch is an additive pose.
-  const L=.364,bodyPitch=body.pitch+.14*d+.125*brace+leanZ-.095*recoil+.19*localHitZ*flinch;
-  const halfCrouch=.875*d+.32*brace+.13*Math.max(0,flinch)+.06*Math.max(0,recoil);
-  const pelvis=V(body.x+.09*localHitX*flinch+.027*leanX,body.y+.011-.728*(1-Math.cos(halfCrouch))-.018*flinch,.018*brace-.08*d-.040*recoil+.09*localHitZ*flinch);
+  const L=.364,bodyPitch=body.pitch+.14*d+.125*brace+leanZ-.14*recoil+.23*localHitZ*flinch+.20*brake+.11*loading.inspect;
+  const halfCrouch=.875*d+.32*brace+.16*Math.max(0,flinch)+.10*Math.max(0,recoil)+.23*Math.max(0,brake);
+  const pelvis=V(body.x+.09*localHitX*flinch+.027*leanX,body.y+.011-.728*(1-Math.cos(halfCrouch))-.018*flinch,.018*brace-.08*d-.058*recoil+.11*localHitZ*flinch+.052*brake);
   const bodyQ=B.Quaternion.RotationYawPitchRoll(twist,bodyPitch,roll);
   const rotate=(v,q)=>{const m=B.Matrix.Identity();q.toRotationMatrix(m);return B.Vector3.TransformNormal(v,m)};
   const axisX=B.Axis.X,legQ=(t)=>B.Quaternion.RotationAxis(axisX,t);
@@ -475,32 +488,39 @@ export class Field {
   j[0]=pelvis.add(rotate(V(.055*brace,.642-.044*brace+.009*breath,.005+.025*brace),bodyQ));
   // Preserve the continuous FF uniforms and two-handed carried prop.
   const gun=c.gun,armSwing=(gait.arms[1]-gait.arms[0])*.5;
-  const propPos=pelvis.add(rotate(V(.19+.10*carry+.024*armSwing*carry,.48-.28*carry-.08*c.load+.009*breath,.12-.075*carry),bodyQ));
-  propPos.z-=.106*recoil;propPos.y-=.026*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
-  const propTilt=springTo('propTilt',-q.pitch*c.weight+.38*carry+.45*c.load+.035*armSwing*carry);
-  const propYaw=springTo('propYaw',-.10-.78*carry-.25*c.load+.075*armSwing*carry+body.yaw*.33);
-  const propRoll=springTo('propRoll',-.24*carry+.065*armSwing*carry+.24*c.load+body.roll*.55);
+  const propPos=pelvis.add(rotate(V(.19+.10*carry+.024*armSwing*carry,.48-.28*carry-.19*loading.lower+.009*breath-.04*brake,.12-.075*carry),bodyQ));
+  propPos.z-=.125*recoil;propPos.y-=.035*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
+  const propTilt=springTo('propTilt',-q.pitch*c.weight+.38*carry+.60*loading.lower+.035*armSwing*carry+.08*brake);
+  const propYaw=springTo('propYaw',-.10-.78*carry-.34*loading.turn+.075*armSwing*carry+body.yaw*.33);
+  const propRoll=springTo('propRoll',-.24*carry+.065*armSwing*carry+ .26*loading.turn+body.roll*.55);
   gun.rotation.set(propTilt-.25*recoil+bodyPitch*carry*.45+.06*localHitZ*flinch,propYaw+.065*flinch*localHitX,propRoll+.12*flinch*localHitX);
   const propRotation=B.Matrix.RotationYawPitchRoll(gun.rotation.y,gun.rotation.x,gun.rotation.z);
   const shoulders=[-1,1].map(sign=>pelvis.add(rotate(V(sign*.207,.456,0),bodyQ)));
   const grips=[-1,1].map((sign,i)=>B.Vector3.TransformCoordinates(V(sign*.035,-.028,i?.115:.40),propRotation));
-  if(c.load)grips[0].y+=c.load*(.065*Math.sin(c.breath*8)-.08);
+
   // Keep both hands attached within their own anatomical reach. The entire
   // decorative prop moves by the minimum correction, never the gameplay aim.
   for(let pass=0;pass<4;pass++)for(let i=0;i<2;i++){
+   if(i===0&&loading.free>.5)continue;
    const diff=gun.position.add(grips[i]).subtract(shoulders[i]),len=diff.length();
    if(len>.602)gun.position.subtractInPlace(diff.scale((len-.602)/len));
   }
   for(let i=0;i<2;i++){
    const sign=i?1:-1,b=3+i*3;
    j[b]=shoulders[i];j[b+2]=gun.position.add(grips[i]);
+   if(i===0&&loading.free>0){
+    const pocket=pelvis.add(rotate(V(-.19,.035,.10+.08*loading.inspect),bodyQ));
+    j[b+2]=B.Vector3.Lerp(j[b+2],pocket,loading.free);
+   }
+   const reach=j[b+2].subtract(j[b]),reachLen=reach.length();if(reachLen>.602)j[b+2]=j[b].add(reach.scale(.602/reachLen));
+
    const hint=pelvis.add(rotate(V(sign*(.25+.055*brace),.14+.075*c.weight,i?-.075:.16),bodyQ.multiply(legQ(gait.arms[i]*.22*carry))));
    const m=twoBoneMid(j[b],j[b+2],hint,.31,.295);j[b+1]=V(m.x,m.y,m.z);
   }
   if(!c.j){c.j=j.map(v=>v.clone());c.vel=j.map(()=>V(0,0,0))}
   for(let i=0;i<15;i++){c.vel[i].copyFrom(j[i].subtract(c.j[i]).scale(1/dt));c.j[i].copyFrom(j[i])}
   this.skin(c,c.j);c.body.rotationQuaternion=bodyQ;
-  c.head.rotationQuaternion=bodyQ.multiply(B.Quaternion.RotationYawPitchRoll(-.08*localHitX*flinch,-q.pitch*.38-bodyPitch*.20+.07*recoil+.065*brace,-.12*localHitX*flinch));
+  c.head.rotationQuaternion=bodyQ.multiply(B.Quaternion.RotationYawPitchRoll(-.08*localHitX*flinch,-q.pitch*.38-bodyPitch*.20+.11*recoil+.065*brace+.08*brake+.18*loading.inspect,-.12*localHitX*flinch));
   for(let i=0;i<2;i++)c.boots[i].rotationQuaternion=feet[i];
   c.vx=dx/dt;c.vz=dz/dt;
  }
@@ -508,7 +528,7 @@ export class Field {
   if(!target)return;
   const actor=this.characters.get(target.id),dx=target.x-(source?.x??target.x),dz=target.z-(source?.z??target.z),dist=Math.hypot(dx,dz)||1;
   if(actor){
-   const motion=actor.motion??(actor.motion={}),h=motion.hit??(motion.hit={x:0,v:0,dx:0,dz:0});h.dx=dx/dist;h.dz=dz/dist;h.x=Math.min(1.05,h.x+.48);h.v=Math.min(17,h.v+10);
+   const motion=actor.motion??(actor.motion={}),h=motion.hit??(motion.hit={x:0,v:0,dx:0,dz:0});h.dx=dx/dist;h.dz=dz/dist;h.x=Math.min(1.15,h.x+.55);h.v=Math.min(19,h.v+12);
   }
   const point=V(target.x,target.crouch?.83:1.25,target.z);
   // Use the existing virtual event endpoint when it actually coincides with this figure.
@@ -591,7 +611,7 @@ export class Field {
   }
   this.ragdolls=this.ragdolls.filter(r=>{if(r.age<15)return true;this.disposeRag(r);return false});
  }
- tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62;const motion=actor.motion??(actor.motion={});const shock=motion.shock??(motion.shock={x:0,v:0});shock.v=Math.min(22,shock.v+16);shock.x=Math.min(1.15,shock.x+.45)};let a=V(...e.from),b=V(...e.to);this.lastVisualShot.set(e.id,b.clone());
+ tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62;const motion=actor.motion??(actor.motion={});const shock=motion.shock??(motion.shock={x:0,v:0});shock.v=Math.min(25,shock.v+19);shock.x=Math.min(1.25,shock.x+.52)};let a=V(...e.from),b=V(...e.to);this.lastVisualShot.set(e.id,b.clone());
  if(actor){
   const muzzle=B.Vector3.TransformCoordinates(V(0,.052,1.03),actor.gun.computeWorldMatrix(true))
   if(!this.m.flash){const m=this.mat('flash','#ffd597');m.emissiveColor=C('#ffcd80');m.disableLighting=true}
