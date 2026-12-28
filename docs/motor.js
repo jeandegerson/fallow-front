@@ -76,9 +76,20 @@ export function motors(f,cars,dt,p,ctx,muted){
    a.rotation.x=o.spin;
    if(front>0)a.rotation.y+=(j.turn*.54*(1+.1*side*j.turn)-a.rotation.y)*k;
   }
-  body.position.y=suspension('bounce',heave*.25+j.bump*.088,23);
-  body.rotation.z=suspension('roll',roll*.27+j.yawRate*j.v*.005+j.bump*j.hitSide*.075,13);
-  body.rotation.x=suspension('pitch',pitch*.22-j.accel*.006+j.bump*.065,16);
+  if(j.bump>(o.lastBump||0)+.16){
+   o.hop=Math.max(o.hop||0,1.95*j.bump);o.pitchKick=j.bump*(j.v<0?1:-1);
+   o.rollKick=(j.hitSide||0)*j.bump;
+  }
+  o.lastBump=j.bump;
+  o.hop=(o.hop||0)-dt*12;
+  o.height=(o.height||0)+dt*o.hop;
+  if(o.height<=0){o.height=0;o.hop=o.hop<-.7?-o.hop*.29:0}
+  root.position.y=o.height;
+  o.pitchKick=(o.pitchKick||0)*Math.exp(-dt*8);o.rollKick=(o.rollKick||0)*Math.exp(-dt*7);
+  body.position.y=suspension('bounce',heave*.25+j.bump*.13,22);
+
+  body.rotation.z=suspension('roll',roll*.27+j.yawRate*j.v*.005+o.rollKick*.19,13);
+  body.rotation.x=suspension('pitch',pitch*.22-j.accel*.006+o.pitchKick*.14,16);
   if(lamp.isEnabled()!==j.lights)lamp.setEnabled(j.lights);
   lamp.intensity=3;
   if(o.hp!==j.hp){paint.diffuseColor=B.Color3.FromHexString(j.id?'#807a60':'#535b39').scale(.22+.0078*j.hp);o.hp=j.hp}

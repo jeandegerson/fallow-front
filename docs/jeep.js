@@ -1,5 +1,5 @@
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b)),distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
-export const fleet=()=>[0,1].map(id=>({id,x:id?-2:2,z:id?46:-46,yaw:id?Math.PI:0,v:0,turn:0,slip:0,accel:0,yawRate:0,shockUntil:0,hitSide:0,wheel:0,seats:[null,null,null,null],hp:100,lights:false,bump:0}));
+export const fleet=()=>[0,1].map(id=>({id,x:id?-2:2,z:id?46:-46,yaw:id?Math.PI:0,v:0,turn:0,slip:0,accel:0,yawRate:0,rebound:0,spin:0,shockUntil:0,hitSide:0,wheel:0,seats:[null,null,null,null],hp:100,lights:false,bump:0}));
 export function point(j,x,z){
  const c=Math.cos(j.yaw),s=Math.sin(j.yaw);
  return {x:j.x+x*c+z*s,z:j.z-x*s+z*c};
@@ -145,13 +145,14 @@ export function contact(a,b){
  return {depth,nx,nz};
 }
 export function integrate(m,j,dt,i,driver,blocked,walls){
- const gas=i.mz||0,start=j.v,speed=Math.abs(start);
+ const bouncing=j.rebound>m.clock;
+ const gas=bouncing?0:i.mz||0,start=j.v,speed=Math.abs(start);
  const road=Math.abs(j.x)<4.4||Math.abs(j.z)<3.25;
  const grip=road?1:.76,cap=j.hp<35?6:road?14:11;
  const wanted=(i.mx||0)/(1+speed*.042);
  j.turn+=(wanted-j.turn)*(1-Math.exp(-dt*(wanted?6.8:10)));
  const braking=gas*start<0;
- const drag=driver?(road?1.15:2.15)+speed*speed*.008:10;
+ const drag=bouncing?.75:driver?(road?1.15:2.15)+speed*speed*.008:10;
  const limit=gas<0?5:cap;
  if(braking||Math.abs(gas)<.045||speed>limit+.1){
   j.v-=Math.sign(start)*Math.min(speed,dt*(braking?13*grip:drag));
@@ -159,33 +160,48 @@ export function integrate(m,j,dt,i,driver,blocked,walls){
  const omega=j.v*Math.tan(.54*j.turn)/2.21;
  j.yawRate=(j.yawRate||0)+(omega-(j.yawRate||0))*(1-Math.exp(-dt*10*grip));
  if(Math.abs(j.v)<.1)j.yawRate=0;
- j.slip=((j.slip||0)-j.v*j.yawRate*dt)*Math.exp(-dt*10*grip);
- j.bump*=Math.exp(-dt*6);
+ j.slip=((j.slip||0)-j.v*j.yawRate*dt)*Math.exp(-dt*(bouncing?2.2:9)*grip);
+ j.spin*=Math.exp(-dt*3.8);j.bump*=Math.exp(-dt*5);
  const pieces=Math.max(1,Math.ceil(dt*(Math.abs(j.v)+Math.abs(j.slip)+2*Math.abs(j.yawRate))/.19));
  const h=dt/pieces,other=m.cars[1-j.id];
  for(let n=0;n<pieces;n++){
-  const angle=j.yaw+j.yawRate*h,c=Math.cos(angle),s=Math.sin(angle);
+  const angle=j.yaw+(j.yawRate+j.spin)*h,c=Math.cos(angle),s=Math.sin(angle);
   const vx=s*j.v+c*j.slip,vz=c*j.v-s*j.slip;
   const q={x:j.x+vx*h,z:j.z+vz*h,yaw:angle};
   let collision=false;
   for(const o of walls){
    const hit=contact(q,o);if(!hit)continue;
-   collision=true;
+   if(o.bag!=null&&m.broken?.includes(o.bag))continue;
    const {depth,nx,nz}=hit;
-   q.x+=nx*(depth+.001);q.z+=nz*(depth+.001);
-   const car=o===other;
-   const rel=car?other.v*(nx*Math.sin(other.yaw)+nz*Math.cos(other.yaw)):0;
+   const car=o===other,oc=Math.cos(other.yaw),os=Math.sin(other.yaw);
+   const rel=car?other.v*(nx*os+nz*oc)+other.slip*(nx*oc-nz*os):0;
    const closing=Math.max(0,rel-vx*nx-vz*nz);
    const normal=nx*s+nz*c,side=nx*c-nz*s;
-   const impulse=closing*(car&&other.hp?.62:1.09);
+   const offset=clamp((o.x-q.x)*nz-(o.z-q.z)*nx,-1,1);
+   if(o.bag!=null&&closing>=4.2){
+    m.breach(o,j,vx,vz);
+    const absorbed=Math.min(3.1,closing*.43);
+    j.v+=normal*absorbed;j.slip+=side*absorbed;
+    j.bump=.85;j.hitSide=offset;j.spin+=offset*.42;
+    continue;
+   }
+   collision=true;
+   q.x+=nx*(depth+.002);q.z+=nz*(depth+.002);
+   const restitution=o.bag!=null?.18:clamp(.22+closing*.025,.22,.52);
+   const impulse=closing*(1+restitution)/(car&&other.hp?2:1);
    j.v+=normal*impulse;j.slip+=side*impulse;
-   j.yawRate*=.28;
+   j.yawRate*=.32;
+   if(closing>1.4){
+    j.rebound=m.clock+clamp(.12+closing*.021,.16,.42);
+    j.spin=clamp(j.spin+offset*impulse*.095,-1.55,1.55);
+   }
    if(car&&other.hp){
-    other.v-=impulse*(nx*Math.sin(other.yaw)+nz*Math.cos(other.yaw));
-    other.slip=(other.slip||0)-impulse*(nx*Math.cos(other.yaw)-nz*Math.sin(other.yaw));
+    other.v-=impulse*(nx*os+nz*oc);
+    other.slip-=impulse*(nx*oc-nz*os);
+    other.rebound=j.rebound;other.spin=clamp(other.spin+offset*impulse*.09,-1.55,1.55);
    }
    if(closing>1&&!(j.shockUntil>m.clock)){
-    j.bump=Math.min(1,closing/9);j.shockUntil=m.clock+.26;j.hitSide=side;
+    j.bump=Math.min(1,closing/9);j.shockUntil=m.clock+.26;j.hitSide=clamp(side+offset*.5,-1,1);
     m.events.push({type:'crash',x:j.x,z:j.z,strength:j.bump});
     if(car){other.bump=j.bump;other.shockUntil=j.shockUntil}
     if(closing>5){
@@ -194,7 +210,7 @@ export function integrate(m,j,dt,i,driver,blocked,walls){
     }
    }
   }
-  if(collision&&walls.some(o=>contact(q,o))){j.v=j.slip=j.yawRate=0;break}
+  if(collision&&walls.some(o=>!(o.bag!=null&&m.broken?.includes(o.bag))&&contact(q,o))){j.yawRate=j.spin=0;break}
   j.wheel+=((q.x-j.x)*s+(q.z-j.z)*c)/.39;
   j.x=q.x;j.z=q.z;j.yaw=q.yaw;
   if(!j.hp){j.slip=j.v=0;break}

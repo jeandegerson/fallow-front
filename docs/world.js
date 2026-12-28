@@ -1,9 +1,9 @@
 import {faceGeometry,facePixels,shoulderSide} from './human-art.js?v=20';
 import {equipment} from './classes.js?v=18';
 import {avatarProfile} from './cover-pose.js?v=28';
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=31';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=32';
 import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=17';
-import {blendPose,spring,twoBoneMid} from './presentation.js?v=31';
+import {blendPose,spring,twoBoneMid} from './presentation.js?v=32';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
 import {crouchGait} from './crouch-gait.js?v=14';
@@ -140,8 +140,9 @@ export class Field {
   this.ground('crossroads',0,0,15,15,'road',.032);
   for(const sign of [-1,1]){for(const center of [-29,29])this.ground('worn stone gutter',sign*4.55,center,.45,50,'curb',.035);for(const center of [-28,28])this.ground('worn stone gutter',center,sign*3.42,46,.38,'curb',.036);}
   for(let [x,z,w,d] of HOUSES){this.ground('yard',x,z,w+4,d+4,'earth',.021)}
+  this.piles=new Map();this.walls=WALLS;
   for(let [i,o] of WALLS.entries()){
-   if(o.type==='sandbag'){let along=o.w>o.d,n=Math.ceil(Math.max(o.w,o.d)/.74);for(let row=0;row<4;row++)for(let j=0;j<n;j++){let p=(j-(n-1)/2)*.72+(row%2?.13:0);let a=this.ball('sandbags',o.x+(along?p:0),.15+row*(1.10-.325)/3,o.z+(along?0:p),along?.85:.55,.35,along?.60:.85,'sandbag');a.rotation.y=row<3?rand(-.1,.1):(artNoise(i*17+j,row*5)-.5)*.2}}else{
+   if(o.type==='sandbag'){let along=o.w>o.d,n=Math.ceil(Math.max(o.w,o.d)/.74);for(let row=0;row<4;row++)for(let j=0;j<n;j++){let p=(j-(n-1)/2)*.72+(row%2?.13:0);let a=this.ball('sandbags',o.x+(along?p:0),.15+row*(1.10-.325)/3,o.z+(along?0:p),along?.85:.55,.35,along?.60:.85,'sandbag');a.bagId=i;a.rotation.y=row<3?rand(-.1,.1):(artNoise(i*17+j,row*5)-.5)*.2}}else{
    let a=this.box('cover',o.x,o.h/2,o.z,o.w,o.h,o.d,o.type);if(o.type==='crate'&&o.w===1.6){
     this.box('supply lid',o.x,.9,o.z,1.64,.07,.98,'darkwood');
     for(const side of [-1,1]){
@@ -288,9 +289,9 @@ export class Field {
   // Batch static scenery by material and caster flag for mobile-friendly draw counts.
   const groups=new Map(),renderList=this.shadow.getShadowMap().renderList||[];
   for(const mesh of [...this.scene.meshes]){if(!mesh.material||!(mesh instanceof B.Mesh)||mesh.name==='fields'||mesh.name==='main road'||mesh.name==='cross lane'||mesh.name.includes('yard')||mesh.name==='crossroads'||mesh.name==='mud scarring')continue;
-   const cast=renderList.includes(mesh),key=mesh.material.name+':'+cast;if(!groups.has(key))groups.set(key,{meshes:[],cast});groups.get(key).meshes.push(mesh)}
+   const cast=renderList.includes(mesh),key=mesh.material.name+':'+cast+':'+(mesh.bagId??'');if(!groups.has(key))groups.set(key,{meshes:[],cast});groups.get(key).meshes.push(mesh)}
   for(const {meshes,cast} of groups.values()){if(meshes.length<2)continue;for(let m of meshes)if(cast)this.shadow.removeShadowCaster(m);
-   let mat=meshes[0].material,merged=B.Mesh.MergeMeshes(meshes,true,true,undefined,false,false);if(merged){merged.material=mat;merged.isPickable=false;merged.receiveShadows=true;if(cast)this.shadow.addShadowCaster(merged)}}
+   let mat=meshes[0].material,merged=B.Mesh.MergeMeshes(meshes,true,true,undefined,false,false);if(merged){if(meshes[0].bagId!=null)this.piles.set(meshes[0].bagId,merged);merged.material=mat;merged.isPickable=false;merged.receiveShadows=true;if(cast)this.shadow.addShadowCaster(merged)}}
   this.scene.meshes.forEach(x=>{if(x.material){if(this.mobile&&!/^(fields|main road|cross lane|yard|crossroads|mud scarring)/.test(x.name))x.receiveShadows=false;x.freezeWorldMatrix()}});
  }
  roof(x,z,w,d,y,h){let p=[-w/2,y,-d/2,w/2,y,-d/2,0,y+h,-d/2,-w/2,y,d/2,w/2,y,d/2,0,y+h,d/2],ind=[0,2,1,3,4,5,0,3,5,0,5,2,1,2,5,1,5,4,0,1,4,0,4,3];let mesh=new B.Mesh('pitched roof',this.scene);let v=new B.VertexData();v.positions=p;v.indices=ind;let normals=[];B.VertexData.ComputeNormals(p,ind,normals);v.normals=normals;v.uvs=[0,0,1,0,.5,1,0,1,1,1,.5,0];v.applyToMesh(mesh);mesh.position.x=x;mesh.position.z=z;mesh.convertToFlatShadedMesh();mesh.material=this.m.roof;mesh.receiveShadows=true;mesh.isPickable=false;this.shadow.addShadowCaster(mesh);return mesh;}
@@ -867,7 +868,7 @@ export class Field {
    for(const i of detached){const j=joints[i];j.old.x-=.055*(e.dx<0?-1:1);j.old.y-=.045;}
   }
   if(!wound)ch.root.position.y=0;
-  this.ragdolls.push({wound,temporary:e.type==="impact",carId:e.carId,joints,links,ch,near:WALLS.filter(o=>Math.abs(o.x-e.x)<o.w/2+7&&Math.abs(o.z-e.z)<o.d/2+7),age:0,cos,sin,acc:0,landed:false})
+  this.ragdolls.push({wound,temporary:e.type==="impact",carId:e.carId,joints,links,ch,near:this.walls.filter(o=>Math.abs(o.x-e.x)<o.w/2+7&&Math.abs(o.z-e.z)<o.d/2+7),age:0,cos,sin,acc:0,landed:false})
   if(wound)ch.fall=this.ragdolls.at(-1);
   while(this.ragdolls.length>(this.mobile?4:7))this.disposeRag(this.ragdolls.shift())
  }
@@ -925,7 +926,7 @@ export class Field {
   if(!this.m.flash){const m=this.mat('flash','#ffd597');m.emissiveColor=C('#ffcd80');m.disableLighting=true}
   const flash=this.ball('muzzle',muzzle.x,muzzle.y,muzzle.z,.103,.092,.133,'flash',false)
   this.effects.push({mesh:flash,life:.065});a=muzzle
- }let d=b.subtract(a).normalize();let line=B.MeshBuilder.CreateLines('tracer',{points:[a,b]},this.scene);line.color=C('#e8ca77');line.alpha=.38;line.isPickable=false;this.effects.push({mesh:line,life:.067});if(b.y<.12||WALLS.some(o=>Math.abs(b.x-o.x)<o.w/2+.08&&Math.abs(b.z-o.z)<o.d/2+.08&&b.y<o.h+.08))this.impactParticles.burst('dust',b,-d.x,-d.z,this.mobile?4:7);}
+ }let d=b.subtract(a).normalize();let line=B.MeshBuilder.CreateLines('tracer',{points:[a,b]},this.scene);line.color=C('#e8ca77');line.alpha=.38;line.isPickable=false;this.effects.push({mesh:line,life:.067});if(b.y<.12||this.walls.some(o=>Math.abs(b.x-o.x)<o.w/2+.08&&Math.abs(b.z-o.z)<o.d/2+.08&&b.y<o.h+.08))this.impactParticles.burst('dust',b,-d.x,-d.z,this.mobile?4:7);}
  throwGesture(e){const actor=this.characters.get(e.id);if(actor)actor.throwMotion=.53;}
  syncThrowables(items){
   if(!this.throwables)return;const seen=new Set();
@@ -943,7 +944,25 @@ export class Field {
   const smokeBudget=Math.max(0,(this.mobile?20:36)-this.effects.filter(f=>f.kind==='smoke').length);for(let i=0;i<Math.min(smokeBudget,this.mobile?4:6);i++){const angle=i*2.399,g=this.ball('blast dust cloud',e.x+Math.cos(angle)*.19,e.y+.28,e.z+Math.sin(angle)*.19,.45,.38,.45,'blastSmoke',false);this.effects.push({mesh:g,life:.8+i*.06,kind:'smoke',dx:Math.cos(angle),dz:Math.sin(angle)});}
   this.impactParticles.burst('dust',V(e.x,e.y+.11,e.z),0,0,this.mobile?16:24);
  }
- stepEffects(dt){this.updateImpactBatch(dt);this.effects=this.effects.filter(e=>{e.life-=dt;if(e.life>0){if(e.kind==='smoke'){e.mesh.position.x+=e.dx*dt*.65;e.mesh.position.z+=e.dz*dt*.65;e.mesh.position.y+=dt*.74;e.mesh.scaling.addInPlace(V(dt*.9,dt*.75,dt*.9));}else if(e.kind==='burst')e.mesh.scaling.scaleInPlace(1+dt*7);return true;}e.mesh.dispose();return false})}
+ breach(e){
+  const count=this.mobile?8:14;
+  this.impactParticles.burst('dust',V(e.x,.6,e.z),-e.vx*.06,-e.vz*.06,count);
+  for(let i=0;i<count&&this.effects.length<58;i++){
+   const a=2.4*i,dx=Math.sin(a),dz=Math.cos(a);
+   const mesh=this.ball('loose bag',e.x+dx*.95,.35+(i%4)*.18,e.z+dz*.41,.76,.31,.51,'sandbag',false);
+   this.effects.push({mesh,life:4+i*.09,kind:'bag',vx:e.vx*.31+dx*3,vz:e.vz*.31+dz*3,vy:1.7+(i%5)*.78,spin:dx*7});
+  }
+ }
+ stepEffects(dt){this.updateImpactBatch(dt);this.effects=this.effects.filter(e=>{e.life-=dt;if(e.life>0){if(e.kind==='bag'){
+  const a=e.mesh,p=a.position;
+  if(!e.rest){
+   p.x+=e.vx*dt;p.z+=e.vz*dt;e.vy-=12*dt;p.y+=dt*e.vy;
+   a.rotation.x+=dt*e.spin;a.rotation.y+=dt*e.vx;
+   if(p.y<.15){p.y=.15;e.vy*=-.26;e.vx*=.42;e.vz*=.42;e.spin*=.35;
+    if(e.vy<.55){e.rest=true;a.rotation.x=0}}
+  }
+  if(e.life<1)p.y-=dt*.48;
+ }else if(e.kind==='smoke'){e.mesh.position.x+=e.dx*dt*.65;e.mesh.position.z+=e.dz*dt*.65;e.mesh.position.y+=dt*.74;e.mesh.scaling.addInPlace(V(dt*.9,dt*.75,dt*.9));}else if(e.kind==='burst')e.mesh.scaling.scaleInPlace(1+dt*7);return true;}e.mesh.dispose();return false})}
  view(p,yaw,pitch,aim,dt){this.zoom=(this.zoom||0)+(Number(aim)-(this.zoom||0))*(1-Math.exp(-dt*15))
  this.eye=(this.eye??1.68)+((p.wounded?.75:p.crouch?1.19-.10*clamp(p.coverDepth||0,0,1)+.49*clamp(p.coverRise||0,0,1)+.09*clamp((Math.hypot(p.vx||0,p.vz||0)-2.05)/(CROUCH_RUN_SPEED-2.05),0,1):1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
  this.kickAge=(this.kickAge??1)+dt;
@@ -961,14 +980,14 @@ export class Field {
  const scoped=p.slot!=='grenade'&&equipment(p).scope&&aim&&p.alive;this.scopeTime=(this.scopeTime||0)+dt;const sway=scoped?(.0015+.001*Math.min(2,Math.hypot(p.vx||0,p.vz||0)))*(p.crouch?.64:1):0;this.swayYaw=Math.sin(this.scopeTime*1.7)*sway;this.swayPitch=Math.cos(this.scopeTime*1.3)*sway;
  const ap=avatarProfile({...p,yaw});let pivot=V(p.x+ap.headX,height,p.z+ap.headZ),dir=V(Math.sin(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch),Math.sin(pitch+this.swayPitch),Math.cos(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
  let target=pivot.subtract(dir.scale(dist)).add(right.scale(side)).add(V(0,.21-.15*this.zoom,0));
- target.y=Math.max(.32,target.y);let v=target.subtract(pivot),length=v.length(),n=v.normalize(),max=length;for(let w of WALLS)max=Math.min(max,rayBox(pivot.x,pivot.y,pivot.z,n.x,n.y,n.z,w));const limit=Math.max(.28,max-.18);
+ target.y=Math.max(.32,target.y);let v=target.subtract(pivot),length=v.length(),n=v.normalize(),max=length;for(let w of this.walls)max=Math.min(max,rayBox(pivot.x,pivot.y,pivot.z,n.x,n.y,n.z,w));const limit=Math.max(.28,max-.18);
  this.boom=Math.min(limit,(this.boom??limit)+dt*7);
  target=pivot.add(n.scale(this.boom));
  this.camera.position.copyFrom(target);this.camera.setTarget(target.add(dir.scale(30)));this.scopeZoom=(this.scopeZoom||0)+(Number(scoped)-(this.scopeZoom||0))*(1-Math.exp(-dt*17));
  if(this.scopeZoom>.001){this.camera.position.copyFrom(B.Vector3.Lerp(this.camera.position,V(p.x+ap.headX,ap.eyeHeight,p.z+ap.headZ),this.scopeZoom));this.camera.setTarget(this.camera.position.add(dir.scale(30)));}
  this.camera.fov+=( (.83-.23*this.zoom-.37*this.scopeZoom)-this.camera.fov)*Math.min(1,dt*28);return {pivot,dir,camera:target}}
  aim(p,yaw,pitch){if(p.slot!=='grenade'&&equipment(p).scope&&!p.reloadUntil&&p.aim){yaw+=this.swayYaw||0;pitch+=this.swayPitch||0}let dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));let c=this.camera.position;let t=42;
- for(let w of WALLS){let d=rayBox(c.x,c.y,c.z,dir.x,dir.y,dir.z,w);if(d>0.05)t=Math.min(t,d)}
+ for(let w of this.walls){let d=rayBox(c.x,c.y,c.z,dir.x,dir.y,dir.z,w);if(d>0.05)t=Math.min(t,d)}
  if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),ap=avatarProfile({...p,yaw}),origin=V(p.x+ap.actionX,ap.actionHeight,p.z+ap.actionZ),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}
  menu(t){let a=.55+t*.014;let target=V(0,1,-1);this.camera.position.set(Math.sin(a)*38,10.5,Math.cos(a)*-41);this.camera.setTarget(target);this.camera.fov=.84}
  reset(){for(const o of this.motors||[]){o.root.setEnabled(false);o.started=false}for(const obj of this.throwables.values())obj.mesh.dispose();this.throwables.clear();this.jumpEye=0;this.scopeZoom=0;for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];this.impactParticles.clear();this.impactMesh.setEnabled(false);this.lastVisualShot.clear();}

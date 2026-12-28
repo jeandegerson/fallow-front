@@ -26,8 +26,8 @@ test('two cars, four seats, driver cannot fire, passenger can, no duplicate boar
 test('steering, reverse, collision, damage and replacement',()=>{
  const {m,p,j,run}=setup();
  m.input(p.id,{mz:-1,mx:1});run(15);assert.ok(j.z<-46&&j.yaw<0);
- Object.assign(j,{x:-5,z:-44,yaw:0,v:11,turn:0});m.input(p.id,{mz:1});run(10);
- assert.ok(j.z<-43&&j.hp<100);
+ Object.assign(j,{x:-5,z:-33,yaw:0,v:11,turn:0});m.input(p.id,{mz:1});run(10);
+ assert.ok(j.z<-32&&j.hp<100);
  damage(m,j,100,blocked);assert.equal(p.car,null);assert.equal(j.hp,0);
  m.clock+=91;run(1);assert.equal(j.hp,100);assert.equal(m.cars.length,2);
 });
@@ -59,4 +59,29 @@ test('opposing jeeps do not pass through one another',()=>{
  const {m,j,run}=setup(),k=m.cars[1];
  Object.assign(j,{x:0,z:-36,v:12});Object.assign(k,{x:0,z:-31,v:12});
  run(6);assert.ok(j.z<k.z&&j.hp<100&&k.hp<100);assert.equal(contact(j,k),null)
+});
+test('fast impact breaches cover once, scoped to this room and round',()=>{
+ const {m,j,p,run}=setup();
+ Object.assign(j,{x:-5,z:-44,yaw:0,v:11});
+ m.input(p.id,{mz:1});run(20);
+ const s=m.snapshot();
+ assert.equal(s.events.filter(e=>e.type==='breach').length,1);
+ assert.equal(s.broken.length,1);
+ assert.ok(j.z>-41 && j.v<11);
+ assert.equal(m.block(-5,-41),false);
+ assert.deepEqual(m.snapshot().broken,s.broken);
+ assert.equal(new Match('other').block(-5,-41),true);
+ m.restart();assert.equal(m.block(-5,-41),true);
+});
+test('slow contact rebounds without opening a gap',()=>{
+ const {m,j,run}=setup();
+ Object.assign(j,{x:-5,z:-44,yaw:0,v:3});
+ run(20);assert.ok(j.z<-41);assert.deepEqual(m.broken,[]);
+ assert.ok(m.events.some(e=>e.type==='crash'));
+});
+test('stone wall sends jeep backwards even under throttle',()=>{
+ const {m,j,p,run}=setup();
+ Object.assign(j,{x:-5,z:-33,yaw:0,v:11});
+ m.input(p.id,{mz:1});run(6);assert.ok(j.v< -2);
+ const z=j.z;run(4);assert.ok(j.z<z);
 });

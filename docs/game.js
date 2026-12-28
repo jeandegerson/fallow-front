@@ -1,13 +1,13 @@
-import {nearby,seat as carSeat} from './jeep.js?v=31';
-import {motors,silence} from './motor.js?v=31';
+import {nearby,seat as carSeat} from './jeep.js?v=32';
+import {motors,silence} from './motor.js?v=32';
 import {depots} from './supply.js';
 import {CLASSES,equipment,classId} from './classes.js?v=18';
-import {Field} from './world.js?v=31';
-import {patient,Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=31';
-import {opponentInView} from './presentation.js?v=31';
-import {FieldSound} from './ambience.js?v=31';
+import {Field} from './world.js?v=32';
+import {remainingWalls,patient,Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=32';
+import {opponentInView} from './presentation.js?v=32';
+import {FieldSound} from './ambience.js?v=32';
 import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=17';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=31';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=32';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -169,7 +169,14 @@ function returnMenu(message='Ready.',error=false){
  if(seat&&socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'leave'}));
  forgetSeat();if(socket){socket.onclose=null;socket.close();socket=null}mode='menu';silence(field);score();document.body.classList.add('menu-mode');field?.engine.stopRenderLoop(loop);ambience?.stop();connected=false;local=null;selfId=null;paused=false;state=null;players.clear();viewPlayer=null;field?.reset();$('scope').hidden=true;$('classmenu').hidden=true;disposeClassPreview();resetInput();if(document.pointerLockElement)document.exitPointerLock();$('hud').hidden=true;lockRoom(false);showMenu();status(message,error)}
 function formatTime(t){t=Math.max(0,Math.ceil(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
-function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state=s;lastUpdate=performance.now();let incoming=new Map(s.players.map(p=>[p.id,p]));let p=incoming.get(selfId);if(!p)return;
+function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;
+ const key=(s.broken||[]).join(',');
+ if(first||field.wallKey!==key){
+  field.wallKey=key;field.walls=remainingWalls(s.broken||[]);
+  for(const [id,pile] of field.piles)pile.setEnabled(!(s.broken||[]).includes(id));
+  if(field.mobile&&field.shadow)field.shadow.getShadowMap()?.resetRefreshCounter?.();
+ }
+ state=s;lastUpdate=performance.now();let incoming=new Map(s.players.map(p=>[p.id,p]));let p=incoming.get(selfId);if(!p)return;
  if(first){rideToken=p.ride||0;lightToken=p.light||0}
  if(viewPlayer?.car!==p.car){
   aim=fire=crouch=reload=false;slot='rifle';tapUntil=0;switchPending=false;
@@ -193,6 +200,9 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state
  else if(e.type==='wound'){
   field.ragdoll(e,incoming.get(e.id)?.team||0);
   if(e.id===selfId)toast('Wounded · Crawl to safety and wait for aid');
+ }else if(e.type==='breach'){
+  field.breach(e);
+  if(Math.hypot(e.x-viewPlayer.x,e.z-viewPlayer.z)<26)ambience?.recording('shot',.26,0,0,.23);
  }else if(e.type==='crash'){
   const d=Math.hypot(e.x-viewPlayer.x,e.z-viewPlayer.z);
   if(d<28)ambience?.recording('shot',e.strength*.46*(1-d/28),0,0,.34);
@@ -211,7 +221,7 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state
  if(scoreOpen)drawScores();drawMap(p);
 }
 function feed(a,b){let row=document.createElement('div');row.className='feedline';row.append(document.createTextNode(a+'  ›  '));let x=document.createElement('span');x.textContent=b;row.append(x);$('feed').prepend(row);while($('feed').children.length>4)$('feed').lastElementChild.remove();setTimeout(()=>row.remove(),5500)}
-function drawMap(p){let c=$('map').getContext('2d'),w=154,k=1.04,fn=(x,z)=>[77+x*k,77-z*k];c.clearRect(0,0,w,w);c.fillStyle='#202c22d9';c.fillRect(0,0,w,w);c.strokeStyle='#b4b19b3e';c.lineWidth=7;c.beginPath();c.moveTo(77,10);c.lineTo(77,144);c.moveTo(9,77);c.lineTo(145,77);c.stroke();c.fillStyle='#b5b7a36b';for(let o of WALLS){let [x,z]=fn(o.x-o.w/2,o.z+o.d/2);c.fillRect(x,z,Math.max(1,o.w*k),Math.max(1,o.d*k))}for(const j of state.cars||[]){const [u,v]=fn(j.x,j.z);c.fillStyle=j.hp?'#e6e0c3':'#775341';c.fillRect(u-3,v-2,6,4)}
+function drawMap(p){let c=$('map').getContext('2d'),w=154,k=1.04,fn=(x,z)=>[77+x*k,77-z*k];c.clearRect(0,0,w,w);c.fillStyle='#202c22d9';c.fillRect(0,0,w,w);c.strokeStyle='#b4b19b3e';c.lineWidth=7;c.beginPath();c.moveTo(77,10);c.lineTo(77,144);c.moveTo(9,77);c.lineTo(145,77);c.stroke();c.fillStyle='#b5b7a36b';for(let o of field.walls){let [x,z]=fn(o.x-o.w/2,o.z+o.d/2);c.fillRect(x,z,Math.max(1,o.w*k),Math.max(1,o.d*k))}for(const j of state.cars||[]){const [u,v]=fn(j.x,j.z);c.fillStyle=j.hp?'#e6e0c3':'#775341';c.fillRect(u-3,v-2,6,4)}
  const depot=depots[p.team],mark=fn(depot.x,depot.z);c.fillStyle='#ffd17a';for(const off of [-4,0,4])c.fillRect(mark[0]+off,mark[1]-4,2,8);
  for(let q of players.values()){if(!q.alive||q.team!==p.team||q.id===p.id)continue;let [x,z]=fn(q.x,q.z);if(q.wounded){c.fillStyle='#ffd18a';c.fillRect(x-5,z-1,10,3);c.fillRect(x-1,z-5,3,10);continue}c.fillStyle='#98b6a0';c.beginPath();c.arc(x,z,2.1,0,Math.PI*2);c.fill()}let [x,z]=fn(p.x,p.z);c.save();c.translate(x,z);c.rotate(yaw);c.fillStyle='#f7ead0';c.beginPath();c.moveTo(0,-6);c.lineTo(4,4);c.lineTo(0,2);c.lineTo(-4,4);c.closePath();c.fill();c.restore()}
 function drawScores(){let div=$('scores');div.replaceChildren();let t=document.createElement('table'),head=document.createElement('tr');for(let s of ['CALLSIGN','TEAM','SCORE','DOWN']){let h=document.createElement('th');h.textContent=s;head.append(h)}t.append(head);for(let p of [...players.values()].sort((a,b)=>a.team-b.team||b.kills-a.kills)){let tr=document.createElement('tr');tr.className='t'+p.team;for(let s of [p.name+(p.bot?' [AI]':p.id===selfId?' (YOU)':''),p.team?'EMBER':'ABLE',p.kills,p.deaths]){let td=document.createElement('td');td.textContent=s;tr.append(td)}t.append(tr)}div.append(t)}
@@ -234,7 +244,7 @@ function updateSlotHUD(p){
  
  if(p.wounded||kit){
   const healing=[...players.values()].find(q=>q.healing===p.id);
-  const ally=kit&&patient(p,players.values());
+  const ally=kit&&patient(p,players.values(),field.walls);
   $('weaponname').textContent=p.wounded?'WOUNDED':'FIELD KIT';
   $('ammo').textContent=p.wounded?'':String(p.kits);
   $('reservewrap').hidden=true;$('throwcharge').hidden=true;
@@ -317,10 +327,10 @@ function loop(){
  if(p.alive){let input=currentInput(p);if(input.fire&&p.ammo&&!p.reloadUntil){const rig=field.characters.get(selfId);if(rig)rig.ready=Math.max(rig.ready||0,.4)}if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;prevY=actor.y||0;local.tick(1/30);simAccum-=1/30}
  const actor=local.players.get(selfId),alpha=simAccum*30;
  p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;p.vx=actor.vx;p.vz=actor.vz;p.y=prevY+((actor.y||0)-prevY)*alpha;p.vy=actor.vy;p.jumpToken=actor.jumpToken;p.coverDepth=actor.coverDepth;p.coverRise=actor.coverRise;p.coverLean=actor.coverLean;p.coverLeanActive=actor.coverLeanActive;p.coverNearby=actor.coverNearby;p.coverId=actor.coverId;p.coverNX=actor.coverNX;p.coverNZ=actor.coverNZ;
-if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&(actor.reloadUntil||actor.ammo===equipment(actor).capacity||actor.reserve===0))reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};if(!(p.stunned>state.clock))move(p,dt)
+if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&(actor.reloadUntil||actor.ammo===equipment(actor).capacity||actor.reserve===0))reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};if(!(p.stunned>state.clock))move(p,dt,field.walls)
  const error=Math.hypot(correctionX,correctionZ),slack=Math.hypot(p.vx||0,p.vz||0)>.12?.38:.025
  if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;
- if(!blocked(p.x+correctionX*k,p.z))p.x+=correctionX*k;if(!blocked(p.x,p.z+correctionZ*k))p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.heal!==loop.heal||input.fire!==loop.trigger||input.fireToken!==loop.fireToken||input.jump!==loop.jump||input.throwToken!==loop.throwToken||input.slot!==loop.slot||input.throwing!==loop.throwing)&&socket?.readyState===WebSocket.OPEN){loop.heal=input.heal;loop.trigger=input.fire;loop.fireToken=input.fireToken;loop.jump=input.jump;loop.throwToken=input.throwToken;loop.slot=input.slot;loop.throwing=input.throwing;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
+ if(!blocked(p.x+correctionX*k,p.z,.36,field.walls))p.x+=correctionX*k;if(!blocked(p.x,p.z+correctionZ*k,.36,field.walls))p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.heal!==loop.heal||input.fire!==loop.trigger||input.fireToken!==loop.fireToken||input.jump!==loop.jump||input.throwToken!==loop.throwToken||input.slot!==loop.slot||input.throwing!==loop.throwing)&&socket?.readyState===WebSocket.OPEN){loop.heal=input.heal;loop.trigger=input.fire;loop.fireToken=input.fireToken;loop.jump=input.jump;loop.throwToken=input.throwToken;loop.slot=input.slot;loop.throwing=input.throwing;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
  const cars=mode==='practice'?local.cars:state.cars;
  motors(field,cars,dt,p,sound,paused);
  if(p.car!=null&&field.motors?.[p.car]){
@@ -332,13 +342,13 @@ if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=n
  // A local animation cue, evaluated at 10 Hz to avoid additional per-frame work.
  // It neither moves the camera nor changes the actual aim/fire inputs.
  if(!p.alive||paused){awareness=false;awarenessAt=0}
- else if(now>=awarenessAt){awareness=opponentInView(p,field.camera.position,yaw,pitch,players.values(),WALLS,awareness);awarenessAt=now+100}
+ else if(now>=awarenessAt){awareness=opponentInView(p,field.camera.position,yaw,pitch,players.values(),field.walls,awareness);awarenessAt=now+100}
  const visualClock=mode==='practice'?local.clock:(state?.clock||0)+Math.min(.12,Math.max(0,(now-lastUpdate)/1000));
  for(let q of players.values()){if(q.stunned>visualClock)continue;let visual=q.id===selfId?{...viewPlayer,slot,throwCharge:slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1):0,yaw,pitch,aim,visualReady:awareness,crouch,moving:p.alive&&!paused&&Math.hypot(viewPlayer.vx||0,viewPlayer.vz||0)>.12,sprint:viewPlayer.sprint,visualClock}:{...q,visualClock};if(q.car!=null&&field.motors?.[q.car]){
   const root=field.motors[q.car].root;
   Object.assign(visual,carSeat({x:root.position.x,z:root.position.z,yaw:root.rotation.y},q.seat));
   const body=field.motors[q.car].body;
-  visual.y=.12+body.position.y+(q.seat%2?.4:-.4)*body.rotation.z-(q.seat<2?.12:-.86)*body.rotation.x;
+  visual.y=.12+root.position.y+body.position.y+(q.seat%2?.4:-.4)*body.rotation.z-(q.seat<2?.12:-.86)*body.rotation.x;
   if(q.seat===0)visual.yaw=root.rotation.y;
  }if(touch&&q.id!==selfId&&Math.hypot(q.x-p.x,q.z-p.z)>22){
  const ch=field.characters.get(q.id)
