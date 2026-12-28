@@ -9,7 +9,7 @@ All audio assets below are non-musical sound effects. The game loads local compr
 * gear-clack.mp3: 'Rusty metal door clasp 02', stephan, 18 April 2007, PDSounds 114, public domain. https://commons.wikimedia.org/wiki/File:Rusty_metal_door_clasp_02.ogg
 * body-thump.mp3: 'Metal drop thump', stephan, 20 April 2007, PDSounds 163, public domain. https://commons.wikimedia.org/wiki/File:Metal_drop_thump.ogg
 
-* shot-recorded.mp3: single-shot field recording, cognito perceptu, CC0 1.0, https://freesound.org/s/46655/ . Trimmed, mono conversion, mild compression and limiting for gameplay.
+* shot-recorded.mp3: single-shot field recording, cognito perceptu, CC0 1.0, https://freesound.org/s/46655/ . Trimmed, mono conversion, mild compression and limiting for gameplay. Playback skips 401 ms of quiet lead-in, placing the impact at the visual event.
 * reload-recorded.mp3: recorded mechanical Foley edit, qubodup (original recordings by serøtōnin), CC0 1.0, https://freesound.org/s/815879/ ; original sources https://freesound.org/s/725403/ and https://freesound.org/s/674748/ . Mono conversion, compression and limiting. Used as fictional game sound only.
 
 The recordings are independent audio assets, not a change to the game's source-code license.

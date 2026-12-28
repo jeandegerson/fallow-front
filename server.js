@@ -8,7 +8,7 @@ const rooms=new Map(),clients=new Map(),root=resolve('docs'),MAX_ROOMS=16,MAX_PL
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.mp3':'audio/mpeg','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{
  let path;try{path=new URL(req.url,'http://localhost').pathname}catch{res.writeHead(400).end();return}
- if(path==='/health'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,rooms:rooms.size,players:clients.size,build:9}));return}
+ if(path==='/health'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,rooms:rooms.size,players:clients.size,build:10}));return}
  const name=path==='/'?'index.html':path.slice(1);
  if(!/^[a-zA-Z0-9_.-]+$/.test(name)){res.writeHead(404).end();return}
  try{let b=await readFile(resolve(root,name));res.writeHead(200,{'Content-Type':types[extname(name)]||'application/octet-stream','X-Content-Type-Options':'nosniff'}).end(b)}catch{res.writeHead(404).end('Not found')}
@@ -39,7 +39,7 @@ wss.on('connection',ws=>{
 let ticks=0,last=performance.now();let loop=setInterval(()=>{
  let now=performance.now(),dt=Math.min(.065,(now-last)/1000);last=now;
  for(let c of clients.values())if(c.room&&Date.now()-c.last>500){let p=c.room.players.get(c.id);if(p)p.input={yaw:p.yaw,pitch:p.pitch}}
- for(let room of rooms.values()){room.tick(dt);if(ticks%2===0){let snap=room.snapshot();for(let [ws,c] of clients)if(c.room===room)send(ws,snap)}}ticks++;
+ for(let room of rooms.values()){room.tick(dt);if(ticks%2===0||room.events.length){let snap=room.snapshot();for(let [ws,c] of clients)if(c.room===room)send(ws,snap)}}ticks++;
 },33);
 let heartbeat=setInterval(()=>{for(let[ws,c]of clients){if(!c.alive){ws.terminate();continue}c.alive=false;ws.ping()}},30000);
 server.listen(Number(process.env.PORT||8080),'0.0.0.0',()=>console.log('Fallow Front listening'));

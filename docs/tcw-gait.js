@@ -5,7 +5,7 @@
 const deg=Math.PI/180;
 const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,v));
 const approach=(x,target,step)=>x+clamp(target-x,-step,step);
-export function comingWorldGait(f,amount,pace,elapsed,reverse=false,extraCadence=1){
+export function comingWorldGait(f,amount,pace,elapsed,reverse=false,extraCadence=1,sprintBlend=0){
  f.stride=approach(f.stride||0,clamp(amount),elapsed*4.7);
  pace=clamp(pace);
  const blend=Math.min(1,2*pace),fast=Math.max(0,2*pace-1);
@@ -20,15 +20,15 @@ export function comingWorldGait(f,amount,pace,elapsed,reverse=false,extraCadence
  const arms=[(-a*21+4)*deg,(a*21+4)*deg];
  if(run>0){
   const lean=reverse?.04+.02*reach:.115+.115*reach;
-  const length=.297+.053*reach;
-  const height=.813-.009*reach-(.029+.014*reach)*Math.cos(2*f.phase);
+  const length=.297+.053*reach+.085*sprintBlend;
+  const height=.813-.009*reach-.026*sprintBlend-(.029+.014*reach+.009*sprintBlend)*Math.cos(2*f.phase);
   body.y+=(height-body.y)*run;
   body.pitch+=(lean-body.pitch)*run;
   body.yaw-=(.055+.04*reach)*a*run;
   for(let i=0;i<2;i++){
    const leg=legs[i],phase=f.phase+i*Math.PI;
    const swing=Math.max(0,-Math.cos(phase)),forward=-length*Math.sin(phase);
-   const lift=swing*(.145+.09*reach-(.065+.055*reach)*forward/length);
+   const lift=swing*(.145+.09*reach+.04*sprintBlend-(.065+.055*reach)*forward/length);
    const drop=height-.06*Math.cos(lean)-.072-lift;
    const half=Math.acos(Math.min(1,Math.hypot(drop,forward)/.728));
    const hip=-Math.atan2(forward,drop)-half;

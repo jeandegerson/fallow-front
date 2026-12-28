@@ -36,3 +36,10 @@ html,body{height:100dvh;overscroll-behavior:none}body{--l:max(12px,env(safe-area
 .soundcredits{display:block;text-decoration:none;color:#b7b9a8;font-size:10px;margin-top:6px;opacity:.78;text-align:right}
 .touch #touchui,.touch #joystick,.touch #lookpad,.touch .touchbuttons button{touch-action:none}
 .touch .touchbuttons button:active{transform:none}
+
+/* Keep jump directly above crouch and avoid overlapping the larger fire control. */
+.touch #jump{right:0;bottom:calc(var(--unit)*1.12)}
+.touch #fire{right:calc(var(--unit)*1.18);bottom:calc(var(--unit)*1.26)}
+.touch #aim{right:calc(var(--unit)*2.96);bottom:calc(var(--unit)*1.6)}
+
+.touch .touchbuttons button{min-width:0;padding:0}

@@ -7,9 +7,9 @@ test('graduated joystick reaches the shared sprint speed without a Run button',(
  assert.equal(analogSpeed(0,SPRINT_SPEED),2.25);
  assert.ok(analogSpeed(.5,SPRINT_SPEED)<4.1);
  assert.equal(analogSpeed(1,SPRINT_SPEED),SPRINT_SPEED);
- assert.equal(SPRINT_SPEED,6.9);
+ assert.equal(SPRINT_SPEED,5.8);
  const p=player('t','T',0);p.x=15;p.z=-50;p.input={mx:0,mz:1,yaw:0,sprint:true};for(let i=0;i<30;i++)move(p,1/30);
- assert.ok(Math.abs(p.vz-6.9)<1e-8);
+ assert.ok(Math.abs(p.vz-5.8)<1e-8);
 });
 test('reload animation releases and regrips the virtual prop, then ends in the original pose',()=>{
  assert.equal(RELOAD_SECONDS,2.05);
@@ -22,4 +22,12 @@ test('reload animation releases and regrips the virtual prop, then ends in the o
 test('recorded footsteps switch between road, wet ground and sheltered stone',()=>{
  assert.equal(stepSurface(0,-20),'gravel');assert.equal(stepSurface(-50,22),'leaves');assert.equal(stepSurface(-13,-15),'stone');
  assert.ok(shelterAt(-13,-15));assert.ok(!shelterAt(14,-16));
+});
+test('recorded shot playback skips the quiet 401ms lead-in',async()=>{
+ const {FieldSound}=await import('../docs/ambience.js');
+ const starts=[],node=()=>({connect(){return this},gain:{value:0},threshold:{},knee:{},ratio:{},attack:{},release:{}});
+ const ctx={state:'running',destination:node(),createDynamicsCompressor:node,createGain:node,createBufferSource(){return {...node(),start(time,offset){starts.push([time,offset])}}}};
+ const audio=new FieldSound(ctx);audio.active=true;audio.buffers.shot={duration:2.45};audio.buffers.reload={duration:1.9};
+ assert.equal(audio.recording('shot',.95),true);assert.equal(audio.recording('reload',.82,0,.2),true);
+ assert.deepEqual(starts,[[0,.401],[0,.2]]);
 });

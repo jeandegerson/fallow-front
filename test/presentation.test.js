@@ -93,3 +93,14 @@ test('Coming World sprint reproduces its forward lean, knee solution and cadence
   comingWorldGait(p,0,0,.25);assert.equal(p.stride,0);
  }
 });
+test('Fallow Front sprint uses longer strides instead of speeding up the old gait',()=>{
+ const a={phase:0,stride:1},b={phase:0,stride:1};comingWorldGait(a,1,1,.1);comingWorldGait(b,1,1,.1,false,.905,1);
+ assert.ok(b.phase<a.phase);
+ for(let k=0;k<32;k++){const phase=k/32*Math.PI*2;
+  const g=comingWorldGait({phase,stride:1},1,1,0,false,.905,1);
+  assert.ok(g.legs.every(l=>Object.values(l).every(Number.isFinite)));
+ }
+ const old=comingWorldGait({phase:Math.PI/2,stride:1},1,1,0);
+ const revised=comingWorldGait({phase:Math.PI/2,stride:1},1,1,0,false,.905,1);
+ assert.ok(Math.abs(old.legs[0].hip-revised.legs[0].hip)>.03);
+});

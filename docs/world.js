@@ -1,8 +1,8 @@
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED} from './sim.js?v=9';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED} from './sim.js?v=10';
 import {reloadPose,RELOAD_SECONDS} from './life-motion.js';
 import {blendPose,spring,twoBoneMid} from './presentation.js?v=5';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
-import {comingWorldGait} from './tcw-gait.js';
+import {comingWorldGait} from './tcw-gait.js?v=10';
 import {surfacePixels,groundTone,woodlandStyle,crownGeometry,skyTint,noise as artNoise} from './landscape-art.js';
 import {garmentDefinition,writeGarment} from './garments.js';
 const B=globalThis.BABYLON;
@@ -390,17 +390,17 @@ export class Field {
   const c=this.characters.get(q.id)||this.soldier(q.id,q.team),root=c.root;
   const blend=s=>1-Math.exp(-s*dt),f=local?1:blend(16);
   if(!c.init||Math.hypot(q.x-root.position.x,q.z-root.position.z)>3){
-   root.position.set(q.x,0,q.z);root.rotation.y=q.yaw;c.init=true;c.j=null;c.motion={};c.gait={phase:0,stride:0};c.speed=0;c.pace=0;c.travelYaw=q.yaw;c.lastVX=0;c.lastVZ=0;
+   root.position.set(q.x,q.y||0,q.z);root.rotation.y=q.yaw;c.init=true;c.j=null;c.motion={};c.gait={phase:0,stride:0};c.speed=0;c.pace=0;c.travelYaw=q.yaw;c.lastVX=0;c.lastVZ=0;
   }
   const dx=(q.x-root.position.x)*f,dz=(q.z-root.position.z)*f,dist=Math.hypot(dx,dz);
-  root.position.x+=dx;root.position.z+=dz;
+  root.position.x+=dx;root.position.z+=dz;root.position.y+=((q.y||0)-root.position.y)*(local?1:blend(22));
   // Match The Coming World's smooth gait envelope and independent heading.
   const priorSpeed=c.speed||0,rawSpeed=Math.min(SPRINT_SPEED,dist/dt);
   const speed=c.speed=blendPose(priorSpeed,rawSpeed,dt,18,18);
   const stop=c.motion.stop??(c.motion.stop={x:0,v:0,latch:false,peak:0});
   stop.peak=Math.max(rawSpeed,stop.peak*Math.exp(-dt*1.25));
   if(stop.peak>5.1&&rawSpeed<5.2&&priorSpeed>rawSpeed+.15&&!stop.latch){stop.x=Math.min(1,stop.x+.49);stop.v=Math.min(15,stop.v+10);stop.latch=true}
-  if(rawSpeed>5.0&&q.moving!==false)stop.latch=false;
+  if(rawSpeed>5.5&&q.moving!==false)stop.latch=false;
   [stop.x,stop.v]=spring(stop.x,stop.v,0,dt,14,.53);const brake=clamp(stop.x,-.19,1);
   c.duck=blendPose(c.duck,Number(!!q.crouch),dt,11,8);
   c.ready=Math.max(0,(c.ready||0)-dt);
@@ -425,8 +425,15 @@ export class Field {
   const paceTarget=clamp((speed-2.25)/2.35,0,1)*(1-c.duck)*(reverse?0:1);
   c.pace+=clamp(paceTarget-c.pace,-dt*3.2,dt*2.1); // original TCW pace slew
   // FF has a faster maximum sprint. At speeds through TCW's range the gait is exact.
-  const cadence=1+clamp((speed-4.6)/(SPRINT_SPEED-4.6),0,1)*.29;
-  const gait=comingWorldGait(c.gait,Math.min(1,speed/2.25),c.pace,dt,reverse,cadence);
+  const fast=clamp((speed-4.6)/(SPRINT_SPEED-4.6),0,1),cadence=1-.095*fast;
+  const air=clamp((q.y||0)/.20,0,1),airPose=c.airPose=blendPose(c.airPose||0,air,dt,26,18);
+  const gait=comingWorldGait(c.gait,Math.min(1,speed/2.25)*(1-airPose),c.pace,dt,reverse,cadence,fast);
+  const landing=c.motion.landing??(c.motion.landing={x:0,v:0,air:false});
+  if(landing.air&&!(q.y>.025)){landing.x=.48;landing.v=3}
+  landing.air=q.y>.025;
+  [landing.x,landing.v]=spring(landing.x,landing.v,0,dt,18,.64);
+  const land=clamp(landing.x,-.08,.55);
+  const tuck=airPose*(.60+.40*clamp((q.vy||0)/4,0,1));
   c.phase=c.gait.phase;
   const d=c.duck,w=gait.stride,carry=1-c.weight;
   const shock=c.motion.shock??(c.motion.shock={x:0,v:0});
@@ -454,8 +461,8 @@ export class Field {
 
   // TCW uses .364m upper/lower segments, and the same 0.06m hip drop.
   // FF boots have a slightly different sole thickness (+.011m), and crouch is an additive pose.
-  const L=.364,bodyPitch=body.pitch+.14*d+.125*brace+leanZ-.14*recoil+.23*localHitZ*flinch+.20*brake+.11*loading.inspect;
-  const halfCrouch=.875*d+.32*brace+.16*Math.max(0,flinch)+.10*Math.max(0,recoil)+.23*Math.max(0,brake);
+  const L=.364,bodyPitch=body.pitch+.14*d+.125*brace+leanZ-.14*recoil+.23*localHitZ*flinch+.20*brake+.11*loading.inspect+.16*tuck+.18*land;
+  const halfCrouch=.875*d+.32*brace+.16*Math.max(0,flinch)+.10*Math.max(0,recoil)+.23*Math.max(0,brake)+.30*tuck+.38*Math.max(0,land);
   const pelvis=V(body.x+.09*localHitX*flinch+.027*leanX,body.y+.011-.728*(1-Math.cos(halfCrouch))-.018*flinch,.018*brace-.08*d-.058*recoil+.11*localHitZ*flinch+.052*brake);
   const bodyQ=B.Quaternion.RotationYawPitchRoll(twist,bodyPitch,roll);
   const rotate=(v,q)=>{const m=B.Matrix.Identity();q.toRotationMatrix(m);return B.Vector3.TransformNormal(v,m)};
@@ -463,7 +470,7 @@ export class Field {
   const j=[null,null,pelvis.clone()],feet=[];
   for(let i=0;i<2;i++){
    const sign=i?1:-1,b=9+i*3,g=gait.legs[i];
-   const hipAngle=g.hip-halfCrouch-.14*d-.10*brace+sign*.12*brace,kneeAngle=g.knee+2*halfCrouch;
+   const hipAngle=g.hip*(1-airPose)-halfCrouch-.3*tuck+sign*.14*tuck-.14*d-.10*brace+sign*.12*brace,kneeAngle=g.knee*(1-airPose)+2*halfCrouch+.21*tuck;
    const hip=pelvis.add(rotate(V(sign*(.112+.022*d+.036*brace),-.06,sign*.018*brace),bodyQ));
    const q1=bodyQ.multiply(legQ(hipAngle)),q2=q1.multiply(legQ(kneeAngle));
    let kneeVec=rotate(V(0,-L,0),q1),ankleVec=rotate(V(0,-L,0),q2);
@@ -482,7 +489,7 @@ export class Field {
    const ankle=j[11+i*3],boot=feet[i];
    for(const z of [-.075,.18])sole=Math.min(sole,ankle.y+rotate(V(0,-.075,z),boot).y);
   }
-  const groundShift=clamp(-sole,-.085,.14);
+  const groundShift=clamp(-sole,-.085,.14)*(1-.72*airPose);
   pelvis.y+=groundShift;j[2].y+=groundShift;for(let i=9;i<15;i++)j[i].y+=groundShift;
   j[1]=pelvis.add(rotate(V(0,.47,0),bodyQ));
   j[0]=pelvis.add(rotate(V(.055*brace,.642-.044*brace+.009*breath,.005+.025*brace),bodyQ));
@@ -530,7 +537,7 @@ export class Field {
   if(actor){
    const motion=actor.motion??(actor.motion={}),h=motion.hit??(motion.hit={x:0,v:0,dx:0,dz:0});h.dx=dx/dist;h.dz=dz/dist;h.x=Math.min(1.15,h.x+.55);h.v=Math.min(19,h.v+12);
   }
-  const point=V(target.x,target.crouch?.83:1.25,target.z);
+  const point=V(target.x,(target.crouch?.83:1.25)+(target.y||0),target.z);
   // Use the existing virtual event endpoint when it actually coincides with this figure.
   const end=this.lastVisualShot?.get(e.by);
   if(end&&Math.hypot(end.x-target.x,end.z-target.z)<.7&&end.y>.35&&end.y<2.1)point.copyFrom(end);
@@ -566,10 +573,10 @@ export class Field {
   const ch=this.characters.get(e.id);if(!ch?.j)return
   this.characters.delete(e.id);ch.gun.setEnabled(false)
   const a=ch.root.rotation.y,cos=Math.cos(a),sin=Math.sin(a)
-  const joints=ch.j.map((v,i)=>{let p=V(e.x+v.x*cos+v.z*sin,v.y,e.z-v.x*sin+v.z*cos),u=ch.vel[i]
+  const joints=ch.j.map((v,i)=>{let p=V(e.x+v.x*cos+v.z*sin,v.y+(e.y||0),e.z-v.x*sin+v.z*cos),u=ch.vel[i]
    return {p,old:p.subtract(V(ch.vx+u.x*cos+u.z*sin+e.dx*(i===0?3.5:i<3?3.1:1.2),u.y+.32,ch.vz-u.x*sin+u.z*cos+e.dz*(i===0?3.5:i<3?3.1:1.2)).scale(1/60))}})
   const links=[[0,1],[1,2],[1,3],[1,6],[3,6],[2,9],[2,12],[9,12],[3,9],[6,12],[3,2],[6,2],[0,3],[0,6],...ch.links.map(l=>[l.a,l.b])].map(([a,b])=>({a,b,length:B.Vector3.Distance(joints[a].p,joints[b].p)}))
-  this.ragdolls.push({joints,links,ch,near:WALLS.filter(o=>Math.abs(o.x-e.x)<o.w/2+7&&Math.abs(o.z-e.z)<o.d/2+7),age:0,cos,sin,acc:0,landed:false})
+  ch.root.position.y=0;this.ragdolls.push({joints,links,ch,near:WALLS.filter(o=>Math.abs(o.x-e.x)<o.w/2+7&&Math.abs(o.z-e.z)<o.d/2+7),age:0,cos,sin,acc:0,landed:false})
   while(this.ragdolls.length>(this.mobile?4:7))this.disposeRag(this.ragdolls.shift())
  }
  clearRig(ch){const mats=new Set(ch.root.getChildMeshes().map(m=>m.material).filter(m=>m instanceof B.MultiMaterial));ch.root.dispose();for(const mat of mats)mat.dispose(false,false,false)}
@@ -622,7 +629,8 @@ export class Field {
  view(p,yaw,pitch,aim,dt){this.zoom=(this.zoom||0)+(Number(aim)-(this.zoom||0))*(1-Math.exp(-dt*15))
  this.eye=(this.eye??1.68)+((p.crouch?1.19:1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
  this.recoil=(this.recoil||0)*Math.exp(-dt*10);pitch+=this.recoil
- let height=this.eye,dist=3.82-1.64*this.zoom,side=.74-.25*this.zoom;
+ this.jumpEye=(this.jumpEye||0)+((p.y||0)-(this.jumpEye||0))*(1-Math.exp(-dt*23));
+ let height=this.eye+this.jumpEye,dist=3.82-1.64*this.zoom,side=.74-.25*this.zoom;
  let pivot=V(p.x,height,p.z),dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
  let target=pivot.subtract(dir.scale(dist)).add(right.scale(side)).add(V(0,.21-.15*this.zoom,0));
  target.y=Math.max(.32,target.y);let v=target.subtract(pivot),length=v.length(),n=v.normalize(),max=length;for(let w of WALLS)max=Math.min(max,rayBox(pivot.x,pivot.y,pivot.z,n.x,n.y,n.z,w));const limit=Math.max(.28,max-.18);
@@ -631,7 +639,7 @@ export class Field {
  this.camera.position.copyFrom(target);this.camera.setTarget(target.add(dir.scale(30)));this.camera.fov+=( (.83-.23*this.zoom)-this.camera.fov)*Math.min(1,dt*28);return {pivot,dir,camera:target}}
  aim(p,yaw,pitch){let dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));let c=this.camera.position;let t=42;
  for(let w of WALLS){let d=rayBox(c.x,c.y,c.z,dir.x,dir.y,dir.z,w);if(d>0.05)t=Math.min(t,d)}
- if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),origin=V(p.x,p.crouch?1.03:1.53,p.z),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}
+ if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),origin=V(p.x,(p.crouch?1.03:1.53)+(p.y||0),p.z),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}
  menu(t){let a=.55+t*.014;let target=V(0,1,-1);this.camera.position.set(Math.sin(a)*38,10.5,Math.cos(a)*-41);this.camera.setTarget(target);this.camera.fov=.84}
- reset(){for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];this.impactParticles.clear();this.impactMesh.setEnabled(false);this.lastVisualShot.clear();}
+ reset(){this.jumpEye=0;for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];this.impactParticles.clear();this.impactMesh.setEnabled(false);this.lastVisualShot.clear();}
 }

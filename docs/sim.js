@@ -1,6 +1,6 @@
 // Shared deterministic game rules: browser practice and authoritative multiplayer server.
 export const WORLD={x:62,z:56};
-export const SPRINT_SPEED=6.9;
+export const SPRINT_SPEED=5.8;
 export const WALLS=[];
 const add=(x,z,w,d,h=3,type='stone')=>WALLS.push({x,z,w,d,h,type});
 function house(x,z,w,d,broken=false){
@@ -26,7 +26,13 @@ export function blocked(x,z,r=.36){return Math.abs(x)>WORLD.x-r||Math.abs(z)>WOR
 export function move(p,dt){let i=p.input;if(!p.alive||!i)return;
  let x=clamp(i.mx||0,-1,1),z=clamp(i.mz||0,-1,1),m=Math.max(1,mag(x,z));
  p.yaw=Number.isFinite(i.yaw)?i.yaw:p.yaw;p.pitch=clamp(i.pitch||0,-.9,.9);
- p.crouch=!!i.crouch;p.aim=!!i.aim;p.sprint=!!i.sprint&&z>0&&!p.aim&&!p.crouch;
+ p.crouch=!!i.crouch&&!(p.y>0);
+ // A request token is consumed once, even if repeated by a network client.
+ if(Number.isSafeInteger(i.jump)&&i.jump>0&&i.jump>(p.jumpToken||0)){
+  p.jumpToken=i.jump;
+  if(!(p.y>0)&&!p.crouch){p.y=0;p.vy=4.25;}
+ }
+ let height=p.y||0,vertical=p.vy||0;p.aim=!!i.aim;p.sprint=!!i.sprint&&z>0&&!p.aim&&!p.crouch;
  let speed=p.crouch?2.05:p.aim?2.8:p.sprint?SPRINT_SPEED:4.1;
  let heading=Number.isFinite(i.heading)?i.heading:p.yaw;
  const tx=(Math.cos(heading)*x+Math.sin(heading)*z)*speed/m,tz=(-Math.sin(heading)*x+Math.cos(heading)*z)*speed/m;
@@ -36,15 +42,17 @@ export function move(p,dt){let i=p.input;if(!p.alive||!i)return;
  let remaining=Math.max(0,dt);
  while(remaining>1e-7){
   const t=Math.min(remaining,1/30);remaining-=t;
+  if(height>0||vertical>0){height+=vertical*t-4.905*t*t;vertical-=9.81*t;if(height<=0){height=0;vertical=0;}}
+
   const ax=tx-vx,az=tz-vz,d=mag(ax,az),current=mag(vx,vz),target=mag(tx,tz);
-  const rate=target<.02?(current>4.1?16:18):target<current?24:32;
+  const rate=target<.02?(current>4.1?14:18):target<current?24:32;
   const f=d>0?Math.min(1,rate*t/d):1,nx=vx+ax*f,nz=vz+az*f;
   const dx=(vx+nx)*.5*t,dz=(vz+nz)*.5*t;
   vx=nx;vz=nz;
   if(!blocked(p.x+dx,p.z))p.x+=dx;else vx=0;
   if(!blocked(p.x,p.z+dz))p.z+=dz;else vz=0;
  }
- p.vx=vx;p.vz=vz;p.moving=mag(vx,vz)>.08;}
+ p.y=height;p.vy=vertical;p.vx=vx;p.vz=vz;p.moving=mag(vx,vz)>.08;}
 export function rayBox(ox,oy,oz,dx,dy,dz,o){
  let t0=0,t1=120;
  for(const [p,d,a,b] of [[ox,dx,o.x-o.w/2,o.x+o.w/2],[oy,dy,0,o.h],[oz,dz,o.z-o.d/2,o.z+o.d/2]]){
@@ -55,30 +63,30 @@ export function rayBox(ox,oy,oz,dx,dy,dz,o){
 function sphereHit(ox,oy,oz,dx,dy,dz,x,y,z,r){
  let ax=x-ox,ay=y-oy,az=z-oz,t=ax*dx+ay*dy+az*dz;if(t<0)return Infinity;let d=ax*ax+ay*ay+az*az-t*t;return d>r*r?Infinity:Math.max(0,t-Math.sqrt(Math.max(0,r*r-d)))}
 export function cast(p,players,yaw=p.yaw,pitch=p.pitch){
- let ox=p.x,oy=p.crouch?1.03:1.53,oz=p.z,dx=Math.sin(yaw)*Math.cos(pitch),dy=Math.sin(pitch),dz=Math.cos(yaw)*Math.cos(pitch);
+ let ox=p.x,oy=(p.crouch?1.03:1.53)+(p.y||0),oz=p.z,dx=Math.sin(yaw)*Math.cos(pitch),dy=Math.sin(pitch),dz=Math.cos(yaw)*Math.cos(pitch);
  let distance=100,hit=null,head=false;
  for(let w of WALLS)distance=Math.min(distance,rayBox(ox,oy,oz,dx,dy,dz,w));
  if(dy<-.0001)distance=Math.min(distance,-oy/dy);
  for(let q of players){if(q.id===p.id||q.team===p.team||!q.alive)continue;
- let cy=q.crouch?1.12:1.72,hd=sphereHit(ox,oy,oz,dx,dy,dz,q.x,cy,q.z,.25),bh=sphereHit(ox,oy,oz,dx,dy,dz,q.x,cy-.57,q.z,.48),lh=sphereHit(ox,oy,oz,dx,dy,dz,q.x,cy-1.12,q.z,.34);
+ let cy=(q.crouch?1.12:1.72)+(q.y||0),hd=sphereHit(ox,oy,oz,dx,dy,dz,q.x,cy,q.z,.25),bh=sphereHit(ox,oy,oz,dx,dy,dz,q.x,cy-.57,q.z,.48),lh=sphereHit(ox,oy,oz,dx,dy,dz,q.x,cy-1.12,q.z,.34);
  let t=Math.min(hd,bh,lh);if(t<distance){distance=t;hit=q;head=t===hd}}
  return {hit,head,x:ox+dx*distance,y:oy+dy*distance,z:oz+dz*distance,ox,oy,oz,dx,dz}}
-export function player(id,name,team,index=0,bot=false){return{id,name,team,...spawn(team,index),pitch:0,hp:100,alive:true,ammo:8,reserve:48,kills:0,deaths:0,bot,input:{},nextFire:0,reloadUntil:0,respawnAt:0,invuln:0,moving:false,vx:0,vz:0}}
+export function player(id,name,team,index=0,bot=false){return{id,name,team,...spawn(team,index),pitch:0,hp:100,alive:true,ammo:8,reserve:48,kills:0,deaths:0,bot,input:{},nextFire:0,reloadUntil:0,respawnAt:0,invuln:0,moving:false,vx:0,vz:0,y:0,vy:0,jumpToken:0}}
 export class Match {
  constructor(code){this.code=code;this.players=new Map;this.events=[];this.clock=0;this.score=[0,0];this.round=480;this.over=false;}
  add(id,name,bot=false,team=null){if(team===null){let counts=[0,0];for(let p of this.players.values())counts[p.team]++;team=counts[0]<=counts[1]?0:1}let p=player(id,name,team,this.players.size,bot);p.invuln=this.clock+1.7;this.players.set(id,p);return p}
  remove(id){this.players.delete(id)}
- input(id,i){let p=this.players.get(id);if(!p||!i||typeof i!=='object')return;const n=(v,low,high)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,low,high):0;p.input={mx:n(i.mx,-1,1),mz:n(i.mz,-1,1),yaw:n(i.yaw,-Math.PI*4,Math.PI*4),pitch:n(i.pitch,-.9,.9),heading:typeof i.heading==='number'?n(i.heading,-Math.PI*4,Math.PI*4):n(i.yaw,-Math.PI*4,Math.PI*4),aim:!!i.aim,crouch:!!i.crouch,sprint:!!i.sprint,fire:!!i.fire,reload:!!i.reload}}
+ input(id,i){let p=this.players.get(id);if(!p||!i||typeof i!=='object')return;const n=(v,low,high)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,low,high):0;p.input={mx:n(i.mx,-1,1),mz:n(i.mz,-1,1),yaw:n(i.yaw,-Math.PI*4,Math.PI*4),pitch:n(i.pitch,-.9,.9),heading:typeof i.heading==='number'?n(i.heading,-Math.PI*4,Math.PI*4):n(i.yaw,-Math.PI*4,Math.PI*4),aim:!!i.aim,crouch:!!i.crouch,sprint:!!i.sprint,fire:!!i.fire,reload:!!i.reload,jump:Number.isSafeInteger(i.jump)&&i.jump>0&&i.jump<=2147483647?i.jump:0}}
  tick(dt){this.clock+=dt;if(this.over){if(this.clock>=this.resetAt)this.restart();else return}
  this.round=Math.max(0,this.round-dt);
  for(let p of this.players.values()){
- if(!p.alive){if(this.clock>=p.respawnAt){Object.assign(p,spawn(p.team,Math.floor(Math.random()*5)),{hp:100,alive:true,ammo:8,reserve:48,reloadUntil:0,invuln:this.clock+2,pitch:0,input:{},moving:false,vx:0,vz:0});this.events.push({type:'spawn',id:p.id})}continue}
+ if(!p.alive){if(this.clock>=p.respawnAt){Object.assign(p,spawn(p.team,Math.floor(Math.random()*5)),{hp:100,alive:true,ammo:8,reserve:48,reloadUntil:0,invuln:this.clock+2,pitch:0,input:{},moving:false,vx:0,vz:0,y:0,vy:0});this.events.push({type:'spawn',id:p.id})}continue}
  if(p.bot)this.bot(p,dt);move(p,dt);
  if(p.reloadUntil&&this.clock>=p.reloadUntil){let n=Math.min(8-p.ammo,p.reserve);p.ammo+=n;p.reserve-=n;p.reloadUntil=0;}
  if((p.input.reload||p.ammo===0)&&p.ammo<8&&p.reserve>0&&!p.reloadUntil){p.reloadUntil=this.clock+2.05;this.events.push({type:'reload',id:p.id})}
  if(p.input.fire&&p.ammo>0&&!p.reloadUntil&&!p.sprint&&this.clock>=p.nextFire){p.nextFire=this.clock+.48;p.ammo--;let r=cast(p,this.players.values());this.events.push({type:'shot',id:p.id,from:[r.ox,r.oy,r.oz],to:[r.x,r.y,r.z]});
  if(r.hit&&r.hit.invuln<=this.clock){let q=r.hit;q.hp=Math.max(0,q.hp-(r.head?76:39));this.events.push({type:'hit',id:q.id,by:p.id,hp:q.hp});
- if(q.hp===0){q.alive=false;q.moving=false;q.vx=q.vz=0;q.deaths++;q.respawnAt=this.clock+4;p.kills++;this.score[p.team]++;this.events.push({type:'down',id:q.id,by:p.id,x:q.x,z:q.z,yaw:q.yaw,dx:r.dx,dz:r.dz})}}}
+ if(q.hp===0){q.alive=false;q.moving=false;q.vx=q.vz=q.vy=0;q.deaths++;q.respawnAt=this.clock+4;p.kills++;this.score[p.team]++;this.events.push({type:'down',id:q.id,by:p.id,x:q.x,y:q.y||0,z:q.z,yaw:q.yaw,dx:r.dx,dz:r.dz})}}}
  }
  if(this.round<=0||Math.max(...this.score)>=25){this.over=true;this.resetAt=this.clock+8;this.events.push({type:'end',score:[...this.score]})}
  }
@@ -90,5 +98,5 @@ export class Match {
  if(!can&&blocked(p.x+Math.sin(yaw)*1.3,p.z+Math.cos(yaw)*1.3)){i.mx=p.aiSide;i.mz=.1}p.input=i;
  }
  snapshot(drain=true){return{type:'state',clock:this.clock,round:this.round,score:this.score,over:this.over,players:[...this.players.values()].map(({input,nextFire,aiTimer,aiSide,...p})=>p),events:drain?this.events.splice(0):[]}}
- restart(){this.score=[0,0];this.round=480;this.over=false;let n=0;for(let p of this.players.values()){Object.assign(p,player(p.id,p.name,p.team,n++,p.bot),{invuln:this.clock+2})}this.events.push({type:'reset'})}
+ restart(){this.score=[0,0];this.round=480;this.over=false;let n=0;for(let p of this.players.values()){Object.assign(p,player(p.id,p.name,p.team,n++,p.bot),{invuln:this.clock+2,jumpToken:p.jumpToken||0})}this.events.push({type:'reset'})}
 }
