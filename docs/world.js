@@ -3,7 +3,7 @@ import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=12';
 import {blendPose,spring,twoBoneMid} from './presentation.js?v=5';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
-import {crouchGait} from './crouch-gait.js?v=13';
+import {crouchGait} from './crouch-gait.js?v=14';
 import {surfacePixels,groundTone,woodlandStyle,crownGeometry,skyTint,noise as artNoise} from './landscape-art.js';
 import {garmentDefinition,writeGarment} from './garments.js';
 const B=globalThis.BABYLON;
@@ -405,7 +405,10 @@ export class Field {
   [stop.x,stop.v]=spring(stop.x,stop.v,0,dt,14,.53);const brake=clamp(stop.x,-.19,1);
   c.duck=blendPose(c.duck,Number(!!q.crouch),dt,11,8);
   c.ready=Math.max(0,(c.ready||0)-dt);
-  c.weight=blendPose(c.weight,Number(!!q.aim||!!q.visualReady||c.ready>0),dt,14,7);
+  // Only explicit actions interrupt this visual locomotion silhouette.
+  // Automatic readiness remains available as the character slows down.
+  const lowDash=!!q.crouch&&speed>2.9&&!q.aim&&!q.reloadUntil&&c.ready<=0;
+  c.weight=blendPose(c.weight,Number(!!q.aim||(!lowDash&&!!q.visualReady)||c.ready>0),dt,14,7);
   c.load=blendPose(c.load,Number(!!q.reloadUntil),dt,12,9);
   if(q.reloadUntil){
    if(c.reloadToken!==q.reloadUntil){c.reloadToken=q.reloadUntil;c.reloadProgress=0}
@@ -416,7 +419,7 @@ export class Field {
   if(dist>.001&&speed>.10)c.travelYaw=Math.atan2(dx,dz);
   // When relaxed, turn the character toward travel, like The Coming World.
   // Ready/aim animations turn back toward the camera; inputs and camera stay untouched.
-  const active=!!q.aim||!!q.visualReady||c.ready>0||c.load>.2;
+  const active=!!q.aim||(!lowDash&&!!q.visualReady)||c.ready>0||c.load>.2;
   const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
   const desired=(speed>.12&&!active)?c.travelYaw:q.yaw;
   root.rotation.y+=angleDiff(desired,root.rotation.y)*blend(active?18:12);
@@ -512,7 +515,8 @@ export class Field {
   // Preserve the continuous FF uniforms and two-handed carried prop.
   const armAngles=gait.arms.map((v,i)=>v+(low.arms[i]-v)*lowBlend);
   const gun=c.gun,armSwing=(armAngles[1]-armAngles[0])*.5;
-  const propPos=pelvis.add(rotate(V(.19+.10*carry+.024*armSwing*carry,.48-.28*carry-.19*loading.lower+.009*breath-.04*brake,.12-.075*carry),bodyQ));
+  const carryLag=springTo('lowCarry',lowRun*armSwing,19,.76);
+  const propPos=pelvis.add(rotate(V(.19+.10*carry+.024*armSwing*carry,.48-.28*carry-.19*loading.lower+.009*breath-.04*brake,.12-.075*carry+.045*carryLag*carry),bodyQ));
   propPos.z-=.125*recoil;propPos.y-=.035*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
   const propTilt=springTo('propTilt',-q.pitch*c.weight+.38*carry+.60*loading.lower+.035*armSwing*carry+.08*brake);
   const propYaw=springTo('propYaw',-.10-.78*carry-.34*loading.turn+.075*armSwing*carry+body.yaw*.33);
@@ -544,7 +548,7 @@ export class Field {
   if(!c.j){c.j=j.map(v=>v.clone());c.vel=j.map(()=>V(0,0,0))}
   for(let i=0;i<15;i++){c.vel[i].copyFrom(j[i].subtract(c.j[i]).scale(1/dt));c.j[i].copyFrom(j[i])}
   this.skin(c,c.j);c.body.rotationQuaternion=bodyQ;
-  c.head.rotationQuaternion=bodyQ.multiply(B.Quaternion.RotationYawPitchRoll(-.08*localHitX*flinch,-q.pitch*.38-bodyPitch*.20+.11*recoil+.065*brace+.08*brake+.18*loading.inspect,-.12*localHitX*flinch));
+  c.head.rotationQuaternion=bodyQ.multiply(B.Quaternion.RotationYawPitchRoll(-.08*localHitX*flinch,-q.pitch*.38-bodyPitch*(.20+.73*lowRun)+.11*recoil+.065*brace+.08*brake+.18*loading.inspect,-.12*localHitX*flinch));
   for(let i=0;i<2;i++)c.boots[i].rotationQuaternion=feet[i];
   c.vx=dx/dt;c.vz=dz/dt;
  }

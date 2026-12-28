@@ -1,4 +1,4 @@
-import {Field} from './world.js?v=13';
+import {Field} from './world.js?v=14';
 import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=12';
 import {opponentInView} from './presentation.js?v=5';
 import {FieldSound} from './ambience.js?v=12';
