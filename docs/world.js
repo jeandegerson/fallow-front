@@ -1,5 +1,6 @@
 import {WALLS,HOUSES,WORLD,clamp,rayBox} from './sim.js';
 import {blendPose,spring,twoBoneMid} from './presentation.js?v=5';
+import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js';
 import {surfacePixels,groundTone,woodlandStyle,crownGeometry,skyTint,noise as artNoise} from './landscape-art.js';
 import {garmentDefinition,writeGarment} from './garments.js';
@@ -19,7 +20,7 @@ export class Field {
   let hemi=new B.HemisphericLight('cloud light',V(-.3,1,.1),this.scene);hemi.intensity=.88;hemi.diffuse=C('#becce3');hemi.groundColor=C('#59636b');
   let sun=new B.DirectionalLight('late autumn light',V(.5,-.9,.65),this.scene);sun.position=V(-35,65,-36);sun.intensity=.59;sun.diffuse=C('#d2c6b7');
   this.shadow=new B.ShadowGenerator(matchMedia('(pointer:coarse)').matches?512:1024,sun);this.shadow.useBlurExponentialShadowMap=!mobile;this.shadow.blurKernel=8;this.shadow.bias=mobile?.006:.0025;this.shadow.normalBias=mobile?.10:.05;sun.shadowMinZ=1;sun.shadowMaxZ=150;sun.autoCalcShadowZBounds=false;
-  this.m={};this.characters=new Map;this.ragdolls=[];this.effects=[];this.ready=false;this.makeMaterials();this.build();
+  this.m={};this.characters=new Map;this.ragdolls=[];this.effects=[];this.ready=false;this.makeMaterials();this.build();this.makeImpactBatch();
   // TCW's painted sky, adapted to cool wet autumn daylight.
   const sky=B.MeshBuilder.CreateSphere('blue-grey cloud banks',{diameter:330,segments:32,sideOrientation:B.Mesh.BACKSIDE},this.scene);
   sky.infiniteDistance=true;sky.applyFog=false;sky.isPickable=false;
@@ -388,7 +389,7 @@ export class Field {
   const c=this.characters.get(q.id)||this.soldier(q.id,q.team),root=c.root;
   const blend=s=>1-Math.exp(-s*dt),f=local?1:blend(16);
   if(!c.init||Math.hypot(q.x-root.position.x,q.z-root.position.z)>3){
-   root.position.set(q.x,0,q.z);root.rotation.y=q.yaw;c.init=true;c.j=null;c.motion={};c.gait={phase:0,stride:0};c.speed=0;c.pace=0;c.travelYaw=q.yaw;
+   root.position.set(q.x,0,q.z);root.rotation.y=q.yaw;c.init=true;c.j=null;c.motion={};c.gait={phase:0,stride:0};c.speed=0;c.pace=0;c.travelYaw=q.yaw;c.lastVX=0;c.lastVZ=0;
   }
   const dx=(q.x-root.position.x)*f,dz=(q.z-root.position.z)*f,dist=Math.hypot(dx,dz);
   root.position.x+=dx;root.position.z+=dz;
@@ -417,26 +418,40 @@ export class Field {
   const d=c.duck,w=gait.stride,carry=1-c.weight;
   const shock=c.motion.shock??(c.motion.shock={x:0,v:0});
   [shock.x,shock.v]=spring(shock.x,shock.v,0,dt,21,.67);
-  const recoil=clamp(shock.x,-.22,1.25);
-  const springTo=(name,target,omega=24)=>{
+  const recoil=clamp(shock.x,-.24,1.25);
+  const hit=c.motion.hit??(c.motion.hit={x:0,v:0,dx:0,dz:0});
+  [hit.x,hit.v]=spring(hit.x,hit.v,0,dt,15,.62);
+  const flinch=clamp(hit.x,-.25,1.35),localHitX=hit.dx*Math.cos(root.rotation.y)-hit.dz*Math.sin(root.rotation.y),localHitZ=hit.dx*Math.sin(root.rotation.y)+hit.dz*Math.cos(root.rotation.y);
+  const actualVX=dist>.001?Math.sin(c.travelYaw)*speed:0,actualVZ=dist>.001?Math.cos(c.travelYaw)*speed:0;
+  const ax=clamp((actualVX-c.lastVX)/dt,-14,14),az=clamp((actualVZ-c.lastVZ)/dt,-14,14);c.lastVX=actualVX;c.lastVZ=actualVZ;
+  const localAX=ax*Math.cos(root.rotation.y)-az*Math.sin(root.rotation.y),localAZ=ax*Math.sin(root.rotation.y)+az*Math.cos(root.rotation.y);
+
+  const springTo=(name,target,omega=24,damping=.84)=>{
    const m=c.motion[name]??(c.motion[name]={x:target,v:0});
-   [m.x,m.v]=spring(m.x,m.v,target,dt,omega,.84);return m.x;
+   [m.x,m.v]=spring(m.x,m.v,target,dt,omega,damping);return m.x;
   };
   const breath=Math.sin((c.breath=(c.breath||0)+dt*1.48))*(1-w);
   const body=gait.body;
+  // Secondary inertia belongs to the upper body, leaving the TCW foot cycle intact.
+  const leanZ=springTo('accelerationLean',clamp(localAZ*.011,-.14,.14),15,.64);
+  const leanX=springTo('turnLean',clamp(-localAX*.010,-.13,.13),15,.64);
+  const brace=c.weight*(1-.43*w)*(1-.50*d);
+  const roll=body.roll+leanX+.19*localHitX*flinch+.045*recoil;
+  const twist=body.yaw+.17*brace+.13*localHitX*flinch;
+
   // TCW uses .364m upper/lower segments, and the same 0.06m hip drop.
   // FF boots have a slightly different sole thickness (+.011m), and crouch is an additive pose.
-  const L=.364,bodyPitch=body.pitch+.14*d-.035*recoil;
-  const halfCrouch=.875*d;
-  const pelvis=V(body.x,body.y+.011-.728*(1-Math.cos(halfCrouch)),-.08*d-.018*recoil);
-  const bodyQ=B.Quaternion.RotationYawPitchRoll(body.yaw,bodyPitch,body.roll);
+  const L=.364,bodyPitch=body.pitch+.14*d+.125*brace+leanZ-.095*recoil+.19*localHitZ*flinch;
+  const halfCrouch=.875*d+.32*brace+.13*Math.max(0,flinch)+.06*Math.max(0,recoil);
+  const pelvis=V(body.x+.09*localHitX*flinch+.027*leanX,body.y+.011-.728*(1-Math.cos(halfCrouch))-.018*flinch,.018*brace-.08*d-.040*recoil+.09*localHitZ*flinch);
+  const bodyQ=B.Quaternion.RotationYawPitchRoll(twist,bodyPitch,roll);
   const rotate=(v,q)=>{const m=B.Matrix.Identity();q.toRotationMatrix(m);return B.Vector3.TransformNormal(v,m)};
   const axisX=B.Axis.X,legQ=(t)=>B.Quaternion.RotationAxis(axisX,t);
   const j=[null,null,pelvis.clone()],feet=[];
   for(let i=0;i<2;i++){
    const sign=i?1:-1,b=9+i*3,g=gait.legs[i];
-   const hipAngle=g.hip-halfCrouch-.14*d,kneeAngle=g.knee+2*halfCrouch;
-   const hip=pelvis.add(rotate(V(sign*(.112+.022*d),-.06,0),bodyQ));
+   const hipAngle=g.hip-halfCrouch-.14*d-.10*brace+sign*.12*brace,kneeAngle=g.knee+2*halfCrouch;
+   const hip=pelvis.add(rotate(V(sign*(.112+.022*d+.036*brace),-.06,sign*.018*brace),bodyQ));
    const q1=bodyQ.multiply(legQ(hipAngle)),q2=q1.multiply(legQ(kneeAngle));
    let kneeVec=rotate(V(0,-L,0),q1),ankleVec=rotate(V(0,-L,0),q2);
    // Only the raised/aimed strafe needs an adaptation: turn the swing plane
@@ -457,60 +472,133 @@ export class Field {
   const groundShift=clamp(-sole,-.085,.14);
   pelvis.y+=groundShift;j[2].y+=groundShift;for(let i=9;i<15;i++)j[i].y+=groundShift;
   j[1]=pelvis.add(rotate(V(0,.47,0),bodyQ));
-  j[0]=pelvis.add(rotate(V(0,.642,.005),bodyQ));
+  j[0]=pelvis.add(rotate(V(.055*brace,.642-.044*brace+.009*breath,.005+.025*brace),bodyQ));
   // Preserve the continuous FF uniforms and two-handed carried prop.
   const gun=c.gun,armSwing=(gait.arms[1]-gait.arms[0])*.5;
-  const propPos=pelvis.add(rotate(V(.19+.11*carry+.024*armSwing*carry,.415-.20*carry-.08*c.load+.006*breath,.085-.03*carry),bodyQ));
-  propPos.z-=.069*recoil;propPos.y-=.018*recoil;gun.position.copyFrom(propPos);
+  const propPos=pelvis.add(rotate(V(.19+.10*carry+.024*armSwing*carry,.48-.28*carry-.08*c.load+.009*breath,.12-.075*carry),bodyQ));
+  propPos.z-=.106*recoil;propPos.y-=.026*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
   const propTilt=springTo('propTilt',-q.pitch*c.weight+.38*carry+.45*c.load+.035*armSwing*carry);
   const propYaw=springTo('propYaw',-.10-.78*carry-.25*c.load+.075*armSwing*carry+body.yaw*.33);
   const propRoll=springTo('propRoll',-.24*carry+.065*armSwing*carry+.24*c.load+body.roll*.55);
-  gun.rotation.set(propTilt-.16*recoil+bodyPitch*carry*.45,propYaw,propRoll);
+  gun.rotation.set(propTilt-.25*recoil+bodyPitch*carry*.45+.06*localHitZ*flinch,propYaw+.065*flinch*localHitX,propRoll+.12*flinch*localHitX);
   const propRotation=B.Matrix.RotationYawPitchRoll(gun.rotation.y,gun.rotation.x,gun.rotation.z);
+  const shoulders=[-1,1].map(sign=>pelvis.add(rotate(V(sign*.207,.456,0),bodyQ)));
+  const grips=[-1,1].map((sign,i)=>B.Vector3.TransformCoordinates(V(sign*.035,-.028,i?.115:.40),propRotation));
+  if(c.load)grips[0].y+=c.load*(.065*Math.sin(c.breath*8)-.08);
+  // Keep both hands attached within their own anatomical reach. The entire
+  // decorative prop moves by the minimum correction, never the gameplay aim.
+  for(let pass=0;pass<4;pass++)for(let i=0;i<2;i++){
+   const diff=gun.position.add(grips[i]).subtract(shoulders[i]),len=diff.length();
+   if(len>.602)gun.position.subtractInPlace(diff.scale((len-.602)/len));
+  }
   for(let i=0;i<2;i++){
    const sign=i?1:-1,b=3+i*3;
-   j[b]=pelvis.add(rotate(V(sign*.207,.456,0),bodyQ));
-   j[b+2]=B.Vector3.TransformCoordinates(V(sign*.035,-.028,i?.115:.40),propRotation).addInPlace(gun.position);
-   if(!i)j[b+2].y+=c.load*(.065*Math.sin(c.breath*8)-.08);
-   const hint=pelvis.add(rotate(V(sign*.25,.14+.04*c.weight,i?-.075:.16),bodyQ.multiply(legQ(gait.arms[i]*.22*carry))));
+   j[b]=shoulders[i];j[b+2]=gun.position.add(grips[i]);
+   const hint=pelvis.add(rotate(V(sign*(.25+.055*brace),.14+.075*c.weight,i?-.075:.16),bodyQ.multiply(legQ(gait.arms[i]*.22*carry))));
    const m=twoBoneMid(j[b],j[b+2],hint,.31,.295);j[b+1]=V(m.x,m.y,m.z);
   }
   if(!c.j){c.j=j.map(v=>v.clone());c.vel=j.map(()=>V(0,0,0))}
   for(let i=0;i<15;i++){c.vel[i].copyFrom(j[i].subtract(c.j[i]).scale(1/dt));c.j[i].copyFrom(j[i])}
   this.skin(c,c.j);c.body.rotationQuaternion=bodyQ;
-  c.head.rotationQuaternion=bodyQ.multiply(B.Quaternion.RotationYawPitchRoll(0,-q.pitch*.38-bodyPitch*.20,0));
+  c.head.rotationQuaternion=bodyQ.multiply(B.Quaternion.RotationYawPitchRoll(-.08*localHitX*flinch,-q.pitch*.38-bodyPitch*.20+.07*recoil+.065*brace,-.12*localHitX*flinch));
   for(let i=0;i<2;i++)c.boots[i].rotationQuaternion=feet[i];
   c.vx=dx/dt;c.vz=dz/dt;
  }
- remove(id){let ch=this.characters.get(id);if(ch){this.clearRig(ch);this.characters.delete(id)}}
+ hit(e,source,target){
+  if(!target)return;
+  const actor=this.characters.get(target.id),dx=target.x-(source?.x??target.x),dz=target.z-(source?.z??target.z),dist=Math.hypot(dx,dz)||1;
+  if(actor){
+   const motion=actor.motion??(actor.motion={}),h=motion.hit??(motion.hit={x:0,v:0,dx:0,dz:0});h.dx=dx/dist;h.dz=dz/dist;h.x=Math.min(1.05,h.x+.48);h.v=Math.min(17,h.v+10);
+  }
+  const point=V(target.x,target.crouch?.83:1.25,target.z);
+  // Use the existing virtual event endpoint when it actually coincides with this figure.
+  const end=this.lastVisualShot?.get(e.by);
+  if(end&&Math.hypot(end.x-target.x,end.z-target.z)<.7&&end.y>.35&&end.y<2.1)point.copyFrom(end);
+  point.x-=dx/dist*.09;point.z-=dz/dist*.09;this.impactParticles.burst('blood',point,dx,dz,this.mobile?10:14);
+ }
+ makeImpactBatch(){
+  const cap=this.mobile?85:140;this.impactParticles=new ImpactParticles(cap);this.lastVisualShot=new Map();
+  const mesh=new B.Mesh('cosmetic impact fragments',this.scene),data=new B.VertexData(),positions=new Float32Array(cap*12),colors=new Float32Array(cap*16),indices=[];
+  for(let i=0;i<cap;i++){const k=i*4;indices.push(k,k+2,k+1,k,k+1,k+3,k,k+3,k+2,k+1,k+2,k+3);}
+  data.positions=positions;data.colors=colors;data.indices=indices;data.applyToMesh(mesh,true);
+  const mat=new B.ShaderMaterial('impact pigment',this.scene,{vertexSource:'attribute vec3 position;attribute vec4 color;uniform mat4 worldViewProjection;varying vec4 tint;void main(){tint=color;gl_Position=worldViewProjection*vec4(position,1.);}',fragmentSource:'precision mediump float;varying vec4 tint;void main(){gl_FragColor=tint;}'},{attributes:['position','color'],uniforms:['worldViewProjection']});
+  mat.backFaceCulling=false;mesh.material=mat;mesh.isPickable=false;mesh.alwaysSelectAsActiveMesh=true;mesh.setEnabled(false);
+  this.impactMesh=mesh;this.impactPositions=positions;this.impactColors=colors;
+ }
+ updateImpactBatch(dt){
+  this.impactParticles.step(dt);const list=this.impactParticles.particles,mesh=this.impactMesh;
+  mesh.setEnabled(list.length>0);if(!list.length)return;
+  const p=this.impactPositions,c=this.impactColors;p.fill(0);c.fill(0);
+  for(let i=0;i<list.length;i++){
+   const q=list[i],fade=Math.min(1,q.life/(q.kind==='spot'?1:.14)),size=q.size*fade;
+   const yScale=q.kind==='spot'?.045:1,base=q.kind==='dust'?[.47,.44,.39]:q.kind==='spot'?[.24,.065,.055]:[.53,.07,.065];
+   const col=base.map(v=>v*(.8+.38*q.shade));
+   for(let k=0;k<4;k++){
+    const points=[[-1,-.4,-.5],[1,-.4,-.5],[0,-.4,1],[0,1,0]],v=points[k],j=(i*4+k)*3,l=(i*4+k)*4;
+    p[j]=q.x+v[0]*size;p[j+1]=q.y+v[1]*size*yScale;p[j+2]=q.z+v[2]*size;
+    c[l]=col[0];c[l+1]=col[1];c[l+2]=col[2];c[l+3]=1;
+   }
+  }
+  mesh.updateVerticesData(B.VertexBuffer.PositionKind,p,false);mesh.updateVerticesData(B.VertexBuffer.ColorKind,c,false);
+ }
+ remove(id){this.lastVisualShot?.delete(id);let ch=this.characters.get(id);if(ch){this.clearRig(ch);this.characters.delete(id)}}
  ragdoll(e,team){
   const ch=this.characters.get(e.id);if(!ch?.j)return
   this.characters.delete(e.id);ch.gun.setEnabled(false)
   const a=ch.root.rotation.y,cos=Math.cos(a),sin=Math.sin(a)
   const joints=ch.j.map((v,i)=>{let p=V(e.x+v.x*cos+v.z*sin,v.y,e.z-v.x*sin+v.z*cos),u=ch.vel[i]
-   return {p,old:p.subtract(V(ch.vx+u.x*cos+u.z*sin+e.dx*(i<3?3:1),u.y+.48,ch.vz-u.x*sin+u.z*cos+e.dz*(i<3?3:1)).scale(1/60))}})
+   return {p,old:p.subtract(V(ch.vx+u.x*cos+u.z*sin+e.dx*(i===0?3.5:i<3?3.1:1.2),u.y+.32,ch.vz-u.x*sin+u.z*cos+e.dz*(i===0?3.5:i<3?3.1:1.2)).scale(1/60))}})
   const links=[[0,1],[1,2],[1,3],[1,6],[3,6],[2,9],[2,12],[9,12],[3,9],[6,12],[3,2],[6,2],[0,3],[0,6],...ch.links.map(l=>[l.a,l.b])].map(([a,b])=>({a,b,length:B.Vector3.Distance(joints[a].p,joints[b].p)}))
-  this.ragdolls.push({joints,links,ch,near:WALLS.filter(o=>Math.abs(o.x-e.x)<o.w/2+7&&Math.abs(o.z-e.z)<o.d/2+7),age:0,cos,sin,acc:0})
+  this.ragdolls.push({joints,links,ch,near:WALLS.filter(o=>Math.abs(o.x-e.x)<o.w/2+7&&Math.abs(o.z-e.z)<o.d/2+7),age:0,cos,sin,acc:0,landed:false})
   while(this.ragdolls.length>(this.mobile?4:7))this.disposeRag(this.ragdolls.shift())
  }
  clearRig(ch){const mats=new Set(ch.root.getChildMeshes().map(m=>m.material).filter(m=>m instanceof B.MultiMaterial));ch.root.dispose();for(const mat of mats)mat.dispose(false,false,false)}
  disposeRag(r){this.clearRig(r.ch)}
- stepRags(dt){for(let r of this.ragdolls){r.age+=dt;if(r.age>(this.mobile?2:3))continue;r.acc+=dt
-  while(r.acc>=1/60){r.acc-=1/60
-   for(const j of r.joints){const v=j.p.subtract(j.old).scale(j.p.y<.15?.75:.986);j.old.copyFrom(j.p);j.p.addInPlace(v);j.p.y-=9.81/3600}
-   for(let k=0;k<(this.mobile?3:5);k++){for(let l of r.links){let a=r.joints[l.a].p,b=r.joints[l.b].p,d=b.subtract(a),len=d.length();if(len>.0001){d.scaleInPlace((len-l.length)/len*.5);a.addInPlace(d);b.subtractInPlace(d)}}for(let j of r.joints){j.p.y=Math.max(j===r.joints[1]?.255:j===r.joints[0]?.17:j===r.joints[2]?.18:.095,j.p.y);for(let o of r.near){if(j.p.y>o.h+.12)continue;let dx=o.w/2+.09-Math.abs(j.p.x-o.x),dz=o.d/2+.09-Math.abs(j.p.z-o.z);if(dx>0&&dz>0){if(dx<dz)j.p.x+=dx*Math.sign(j.p.x-o.x||1);else j.p.z+=dz*Math.sign(j.p.z-o.z||1)}}}}
+ stepRags(dt){
+  const floor=i=>i===1?.22:i===0?.16:i===2?.17:.075;
+  for(const r of this.ragdolls){
+   r.age+=dt;if(r.age>(this.mobile?3:4))continue;r.acc+=Math.min(dt,.12);
+   while(r.acc>=1/60){
+    r.acc-=1/60;
+    for(let i=0;i<r.joints.length;i++){
+     const j=r.joints[i],v=j.p.subtract(j.old).scale(.986);
+     j.old.copyFrom(j.p);j.p.addInPlace(v);j.p.y-=9.81/3600;
+     if(floorContact(j.p,j.old,floor(i),i<3?.11:.19,i<3?.47:.64)&&i===1&&!r.landed){
+      r.landed=true;if(Math.abs(v.y)>.025)this.impactParticles.burst('dust',V(j.p.x,.06,j.p.z),v.x,v.z,this.mobile?3:5);
+     }
+    }
+    for(let k=0;k<(this.mobile?4:6);k++){
+     for(const l of r.links){
+      const a=r.joints[l.a].p,b=r.joints[l.b].p,d=b.subtract(a),len=d.length();
+      if(len>.0001){d.scaleInPlace((len-l.length)/len*.5);a.addInPlace(d);b.subtractInPlace(d)}
+     }
+     for(const [a,b,min] of [[10,13,.145],[11,14,.14],[4,7,.12],[5,8,.105],[1,5,.21],[1,8,.21],[2,11,.21],[2,14,.21],[9,11,.27],[12,14,.27],[3,5,.16],[6,8,.16]])separate(r.joints[a].p,r.joints[b].p,min);
+     for(let i=0;i<r.joints.length;i++){
+      const j=r.joints[i];j.p.y=Math.max(floor(i),j.p.y);
+      for(const o of r.near){
+       if(j.p.y>o.h+.12)continue;
+       const x=o.w/2+.09-Math.abs(j.p.x-o.x),z=o.d/2+.09-Math.abs(j.p.z-o.z);
+       if(x>0&&z>0){
+        if(x<z){j.p.x+=x*Math.sign(j.p.x-o.x||1);j.old.x=j.p.x+(j.p.x-j.old.x)*.10;}
+        else{j.p.z+=z*Math.sign(j.p.z-o.z||1);j.old.z=j.p.z+(j.p.z-j.old.z)*.10;}
+       }
+      }
+     }
+    }
+   }
+   const {ch,cos,sin}=r;
+   this.skin(ch,r.joints.map(({p})=>{const x=p.x-ch.root.position.x,z=p.z-ch.root.position.z;return V(x*cos-z*sin,p.y,x*sin+z*cos)}));
   }
-  const {ch,cos,sin}=r
-  this.skin(ch,r.joints.map(({p})=>{let x=p.x-ch.root.position.x,z=p.z-ch.root.position.z;return V(x*cos-z*sin,p.y,x*sin+z*cos)}))}
-  this.ragdolls=this.ragdolls.filter(r=>{if(r.age<15)return true;this.disposeRag(r);return false})}
- tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62;const motion=actor.motion??(actor.motion={});const shock=motion.shock??(motion.shock={x:0,v:0});shock.v=Math.min(18,shock.v+13);shock.x=Math.min(.9,shock.x+.30)};let a=V(...e.from),b=V(...e.to);
+  this.ragdolls=this.ragdolls.filter(r=>{if(r.age<15)return true;this.disposeRag(r);return false});
+ }
+ tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62;const motion=actor.motion??(actor.motion={});const shock=motion.shock??(motion.shock={x:0,v:0});shock.v=Math.min(22,shock.v+16);shock.x=Math.min(1.15,shock.x+.45)};let a=V(...e.from),b=V(...e.to);this.lastVisualShot.set(e.id,b.clone());
  if(actor){
   const muzzle=B.Vector3.TransformCoordinates(V(0,.052,1.03),actor.gun.computeWorldMatrix(true))
   if(!this.m.flash){const m=this.mat('flash','#ffd597');m.emissiveColor=C('#ffcd80');m.disableLighting=true}
   const flash=this.ball('muzzle',muzzle.x,muzzle.y,muzzle.z,.103,.092,.133,'flash',false)
   this.effects.push({mesh:flash,life:.065});a=muzzle
- }let d=b.subtract(a).normalize();let line=B.MeshBuilder.CreateLines('tracer',{points:[a,b]},this.scene);line.color=C('#e8ca77');line.alpha=.38;line.isPickable=false;this.effects.push({mesh:line,life:.067});let spark=this.ball('impact',b.x,b.y,b.z,.13,.13,.13,'straw',false);this.effects.push({mesh:spark,life:.12});}
- stepEffects(dt){this.effects=this.effects.filter(e=>{e.life-=dt;if(e.life>0)return true;e.mesh.dispose();return false})}
+ }let d=b.subtract(a).normalize();let line=B.MeshBuilder.CreateLines('tracer',{points:[a,b]},this.scene);line.color=C('#e8ca77');line.alpha=.38;line.isPickable=false;this.effects.push({mesh:line,life:.067});if(b.y<.12||WALLS.some(o=>Math.abs(b.x-o.x)<o.w/2+.08&&Math.abs(b.z-o.z)<o.d/2+.08&&b.y<o.h+.08))this.impactParticles.burst('dust',b,-d.x,-d.z,this.mobile?4:7);}
+ stepEffects(dt){this.updateImpactBatch(dt);this.effects=this.effects.filter(e=>{e.life-=dt;if(e.life>0)return true;e.mesh.dispose();return false})}
  view(p,yaw,pitch,aim,dt){this.zoom=(this.zoom||0)+(Number(aim)-(this.zoom||0))*(1-Math.exp(-dt*15))
  this.eye=(this.eye??1.68)+((p.crouch?1.19:1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
  this.recoil=(this.recoil||0)*Math.exp(-dt*10);pitch+=this.recoil
@@ -525,5 +613,5 @@ export class Field {
  for(let w of WALLS){let d=rayBox(c.x,c.y,c.z,dir.x,dir.y,dir.z,w);if(d>0.05)t=Math.min(t,d)}
  if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),origin=V(p.x,p.crouch?1.03:1.53,p.z),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}
  menu(t){let a=.55+t*.014;let target=V(0,1,-1);this.camera.position.set(Math.sin(a)*38,10.5,Math.cos(a)*-41);this.camera.setTarget(target);this.camera.fov=.84}
- reset(){for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];}
+ reset(){for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];this.impactParticles.clear();this.impactMesh.setEnabled(false);this.lastVisualShot.clear();}
 }
