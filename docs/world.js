@@ -1,8 +1,8 @@
-import {equipment} from './classes.js?v=17';
-import {avatarProfile} from './cover-pose.js?v=17';
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=17';
+import {equipment} from './classes.js?v=18';
+import {avatarProfile} from './cover-pose.js?v=18';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=18';
 import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=17';
-import {blendPose,spring,twoBoneMid} from './presentation.js?v=17';
+import {blendPose,spring,twoBoneMid} from './presentation.js?v=18';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
 import {crouchGait} from './crouch-gait.js?v=14';
@@ -567,13 +567,16 @@ export class Field {
   }
   const groundShift=clamp(-sole,-.085*(1-lowBlend),.14)*(1-.72*airPose);
   pelvis.y+=groundShift;j[2].y+=groundShift;for(let i=9;i<15;i++)j[i].y+=groundShift;
-  j[1]=pelvis.add(rotate(V(0,.47,0),bodyQ));
-  j[0]=pelvis.add(rotate(V(.055*brace,.642-.044*brace+.009*breath,.005+.025*brace),bodyQ));
+  // Articulated upper-body side bend; the lower body and boot targets stay put.
+  const sideLean=clamp(q.coverLean||0,-1,1),upperQ=bodyQ.multiply(B.Quaternion.RotationAxis(B.Axis.Z,-.66*sideLean));
+  const spine=pelvis.add(V(0,.055*Math.abs(sideLean),0));
+  j[1]=spine.add(rotate(V(0,.47,0),upperQ));
+  j[0]=spine.add(rotate(V(.055*brace,.642-.044*brace+.009*breath,.005+.025*brace),upperQ));
   // Preserve the continuous FF uniforms and two-handed carried prop.
   const armAngles=gait.arms.map((v,i)=>v+(low.arms[i]-v)*lowBlend);
   const gun=c.gun,armSwing=(armAngles[1]-armAngles[0])*.5;
   const carryLag=springTo('lowCarry',lowRun*armSwing,19,.76);
-  const propPos=pelvis.add(rotate(V(.19+.10*carry+.024*armSwing*carry,.48-.28*carry-.19*loading.lower+.009*breath-.04*brake,.12-.075*carry+.045*carryLag*carry),bodyQ));
+  const propPos=spine.add(rotate(V(.19+.10*carry+.024*armSwing*carry,.48-.28*carry-.19*loading.lower+.009*breath-.04*brake,.12-.075*carry+.045*carryLag*carry),upperQ));
   propPos.z-=.125*recoil;propPos.y+=.04*cycleMotion;propPos.y+=.095*cover-.035*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
   const propTilt=springTo('propTilt',-q.pitch*c.weight+.38*carry+.60*loading.lower+.035*armSwing*carry+.08*brake);
   const propYaw=springTo('propYaw',-.10-.78*carry-.34*loading.turn+.075*armSwing*carry+body.yaw*.33);
@@ -581,9 +584,9 @@ export class Field {
   const ordinaryPropPitch=propTilt-.25*recoil+bodyPitch*carry*.45+.06*localHitZ*flinch;
   // Keep the decorative carried prop clear of the floor in the lowered pose.
   const tuckedPropPitch=.055+.04*loading.lower-.10*recoil;
-  gun.rotation.set(ordinaryPropPitch+(tuckedPropPitch-ordinaryPropPitch)*cover,propYaw+.065*flinch*localHitX,propRoll+.12*flinch*localHitX);
+  gun.rotation.set(ordinaryPropPitch+(tuckedPropPitch-ordinaryPropPitch)*cover,propYaw+.065*flinch*localHitX,propRoll+.12*flinch*localHitX-.22*sideLean);
   const propRotation=B.Matrix.RotationYawPitchRoll(gun.rotation.y,gun.rotation.x,gun.rotation.z);
-  const shoulders=[-1,1].map(sign=>pelvis.add(rotate(V(sign*.207,.456,0),bodyQ)));
+  const shoulders=[-1,1].map(sign=>spine.add(rotate(V(sign*.207,.456,0),upperQ)));
   const grips=[-1,1].map((sign,i)=>B.Vector3.TransformCoordinates(V(sign*.035,-.028,i?.115:c.grip),propRotation));
 
   // Keep both hands attached within their own anatomical reach. The entire
@@ -598,18 +601,18 @@ export class Field {
    j[b]=shoulders[i];j[b+2]=gun.position.add(grips[i]);
    if(i===1&&cycleMotion>0)j[b+2]=B.Vector3.Lerp(j[b+2],gun.position.add(B.Vector3.TransformCoordinates(V(.08,.09,.19),propRotation)),cycleMotion);
    if(i===0&&loading.free>0){
-    const pocket=pelvis.add(rotate(V(-.19,.035,.10+.08*loading.inspect),bodyQ));
+    const pocket=spine.add(rotate(V(-.19,.035,.10+.08*loading.inspect),upperQ));
     j[b+2]=B.Vector3.Lerp(j[b+2],pocket,loading.free);
    }
    const reach=j[b+2].subtract(j[b]),reachLen=reach.length();if(reachLen>.602)j[b+2]=j[b].add(reach.scale(.602/reachLen));
 
-   const hint=pelvis.add(rotate(V(sign*(.25+.055*brace),.14+.075*c.weight,i?-.075:.16),bodyQ.multiply(legQ(armAngles[i]*.22*carry))));
+   const hint=spine.add(rotate(V(sign*(.25+.055*brace),.14+.075*c.weight,i?-.075:.16),upperQ.multiply(legQ(armAngles[i]*.22*carry))));
    const m=twoBoneMid(j[b],j[b+2],hint,.31,.295);j[b+1]=V(m.x,m.y,m.z);
   }
   if(!c.j){c.j=j.map(v=>v.clone());c.vel=j.map(()=>V(0,0,0))}
   for(let i=0;i<15;i++){c.vel[i].copyFrom(j[i].subtract(c.j[i]).scale(1/dt));c.j[i].copyFrom(j[i])}
-  this.skin(c,c.j);c.body.rotationQuaternion=bodyQ;
-  c.head.rotationQuaternion=bodyQ.multiply(B.Quaternion.RotationYawPitchRoll(-.08*localHitX*flinch,-q.pitch*.38-bodyPitch*(.20+.73*lowRun+.67*cover)+.11*recoil+.065*brace+.08*brake+.18*loading.inspect,-.12*localHitX*flinch));
+  this.skin(c,c.j);c.body.rotationQuaternion=upperQ;
+  c.head.rotationQuaternion=upperQ.multiply(B.Quaternion.RotationYawPitchRoll(-.08*localHitX*flinch,-q.pitch*.38-bodyPitch*(.20+.73*lowRun+.67*cover)+.11*recoil+.065*brace+.08*brake+.18*loading.inspect,-.12*localHitX*flinch+.36*sideLean));
   for(let i=0;i<2;i++)c.boots[i].rotationQuaternion=feet[i];
   c.vx=dx/dt;c.vz=dz/dt;
  }
@@ -714,17 +717,17 @@ export class Field {
  this.jumpEye=(this.jumpEye||0)+((p.y||0)-(this.jumpEye||0))*(1-Math.exp(-dt*23));
  let height=this.eye+this.jumpEye,dist=3.82-1.64*this.zoom,side=.74-.25*this.zoom;
  const scoped=equipment(p).scope&&aim&&p.alive;this.scopeTime=(this.scopeTime||0)+dt;const sway=scoped?(.0015+.001*Math.min(2,Math.hypot(p.vx||0,p.vz||0)))*(p.crouch?.64:1):0;this.swayYaw=Math.sin(this.scopeTime*1.7)*sway;this.swayPitch=Math.cos(this.scopeTime*1.3)*sway;
- let pivot=V(p.x,height,p.z),dir=V(Math.sin(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch),Math.sin(pitch+this.swayPitch),Math.cos(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
+ const ap=avatarProfile({...p,yaw});let pivot=V(p.x+ap.headX,height,p.z+ap.headZ),dir=V(Math.sin(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch),Math.sin(pitch+this.swayPitch),Math.cos(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
  let target=pivot.subtract(dir.scale(dist)).add(right.scale(side)).add(V(0,.21-.15*this.zoom,0));
  target.y=Math.max(.32,target.y);let v=target.subtract(pivot),length=v.length(),n=v.normalize(),max=length;for(let w of WALLS)max=Math.min(max,rayBox(pivot.x,pivot.y,pivot.z,n.x,n.y,n.z,w));const limit=Math.max(.28,max-.18);
  this.boom=Math.min(limit,(this.boom??limit)+dt*7);
  target=pivot.add(n.scale(this.boom));
  this.camera.position.copyFrom(target);this.camera.setTarget(target.add(dir.scale(30)));this.scopeZoom=(this.scopeZoom||0)+(Number(scoped)-(this.scopeZoom||0))*(1-Math.exp(-dt*17));
- if(this.scopeZoom>.001){this.camera.position.copyFrom(B.Vector3.Lerp(this.camera.position,V(p.x,avatarProfile(p).eyeHeight,p.z),this.scopeZoom));this.camera.setTarget(this.camera.position.add(dir.scale(30)));}
+ if(this.scopeZoom>.001){this.camera.position.copyFrom(B.Vector3.Lerp(this.camera.position,V(p.x+ap.headX,ap.eyeHeight,p.z+ap.headZ),this.scopeZoom));this.camera.setTarget(this.camera.position.add(dir.scale(30)));}
  this.camera.fov+=( (.83-.23*this.zoom-.37*this.scopeZoom)-this.camera.fov)*Math.min(1,dt*28);return {pivot,dir,camera:target}}
  aim(p,yaw,pitch){if(equipment(p).scope&&p.aim){yaw+=this.swayYaw||0;pitch+=this.swayPitch||0}let dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));let c=this.camera.position;let t=42;
  for(let w of WALLS){let d=rayBox(c.x,c.y,c.z,dir.x,dir.y,dir.z,w);if(d>0.05)t=Math.min(t,d)}
- if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),origin=V(p.x,avatarProfile(p).actionHeight,p.z),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}
+ if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),ap=avatarProfile({...p,yaw}),origin=V(p.x+ap.actionX,ap.actionHeight,p.z+ap.actionZ),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}
  menu(t){let a=.55+t*.014;let target=V(0,1,-1);this.camera.position.set(Math.sin(a)*38,10.5,Math.cos(a)*-41);this.camera.setTarget(target);this.camera.fov=.84}
  reset(){this.jumpEye=0;this.scopeZoom=0;for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];this.impactParticles.clear();this.impactMesh.setEnabled(false);this.lastVisualShot.clear();}
 }

@@ -1,6 +1,6 @@
-import {equipment,classId,botClass,loadout} from './classes.js?v=17';
-import {BotBrains} from './bot.js?v=17';
-import {updateCoverPose,avatarProfile} from './cover-pose.js?v=17';
+import {equipment,classId,botClass,loadout} from './classes.js?v=18';
+import {BotBrains} from './bot.js?v=18';
+import {updateCoverPose,avatarProfile,coverLeanInput} from './cover-pose.js?v=18';
 // Shared game rules: browser practice and authoritative multiplayer server.
 export const WORLD={x:62,z:56};
 export const SPRINT_SPEED=5.8;
@@ -40,6 +40,7 @@ export function move(p,dt){let i=p.input;if(!p.alive||!i)return;
  let speed=p.crouch?(p.sprint?CROUCH_RUN_SPEED:2.05):p.aim?2.8:p.sprint?SPRINT_SPEED:4.1;
  speed*=equipment(p).mobility;
  let heading=Number.isFinite(i.heading)?i.heading:p.yaw;
+ const lean=coverLeanInput(p,WALLS,heading,x,z,dt);x=lean.x;z=lean.z;m=Math.max(1,mag(x,z));
  const tx=(Math.cos(heading)*x+Math.sin(heading)*z)*speed/m,tz=(-Math.sin(heading)*x+Math.cos(heading)*z)*speed/m;
  // Actual world-space inertia. A full sprint takes about 0.43 s to stop;
  // fresh directional input immediately begins changing velocity.
@@ -68,19 +69,19 @@ export function rayBox(ox,oy,oz,dx,dy,dz,o){
 function sphereHit(ox,oy,oz,dx,dy,dz,x,y,z,r){
  let ax=x-ox,ay=y-oy,az=z-oz,t=ax*dx+ay*dy+az*dz;if(t<0)return Infinity;let d=ax*ax+ay*ay+az*az-t*t;return d>r*r?Infinity:Math.max(0,t-Math.sqrt(Math.max(0,r*r-d)))}
 export function cast(p,players,yaw=p.yaw,pitch=p.pitch){
- let ox=p.x,oy=avatarProfile(p).actionHeight,oz=p.z,dx=Math.sin(yaw)*Math.cos(pitch),dy=Math.sin(pitch),dz=Math.cos(yaw)*Math.cos(pitch);
+ const ap=avatarProfile(p);let ox=p.x+ap.actionX,oy=ap.actionHeight,oz=p.z+ap.actionZ,dx=Math.sin(yaw)*Math.cos(pitch),dy=Math.sin(pitch),dz=Math.cos(yaw)*Math.cos(pitch);
  let distance=100,hit=null,region=null;
  for(let w of WALLS)distance=Math.min(distance,rayBox(ox,oy,oz,dx,dy,dz,w));
  if(dy<-.0001)distance=Math.min(distance,-oy/dy);
  for(let q of players){if(q.id===p.id||q.team===p.team||!q.alive)continue;
   // Simplified avatar volumes tuned for readability and game balance.
   const profile=avatarProfile(q),cy=profile.head,torso=profile.torso,legs=profile.legs;
-  const hd=sphereHit(ox,oy,oz,dx,dy,dz,q.x,cy,q.z,profile.headRadius);
-  const bh=sphereHit(ox,oy,oz,dx,dy,dz,q.x,torso,q.z,profile.torsoRadius);
+  const hd=sphereHit(ox,oy,oz,dx,dy,dz,q.x+profile.headX,cy,q.z+profile.headZ,profile.headRadius);
+  const bh=sphereHit(ox,oy,oz,dx,dy,dz,q.x+profile.torsoX,torso,q.z+profile.torsoZ,profile.torsoRadius);
   const lh=sphereHit(ox,oy,oz,dx,dy,dz,q.x,legs,q.z,profile.legRadius);
   const sideX=Math.cos(q.yaw||0)*profile.armOffset,sideZ=-Math.sin(q.yaw||0)*profile.armOffset;
-  const al=sphereHit(ox,oy,oz,dx,dy,dz,q.x-sideX,torso,q.z-sideZ,profile.armRadius);
-  const ar=sphereHit(ox,oy,oz,dx,dy,dz,q.x+sideX,torso,q.z+sideZ,profile.armRadius);
+  const al=sphereHit(ox,oy,oz,dx,dy,dz,q.x+profile.torsoX-sideX,torso,q.z+profile.torsoZ-sideZ,profile.armRadius);
+  const ar=sphereHit(ox,oy,oz,dx,dy,dz,q.x+profile.torsoX+sideX,torso,q.z+profile.torsoZ+sideZ,profile.armRadius);
   const t=Math.min(hd,bh,lh,al,ar);
   if(t<distance){distance=t;hit=q;region=t===hd?(q.helmet!==false&&oy+dy*t>=cy+.025?'helmet':'head'):t===bh?'chest':'limb'}
  }
@@ -96,7 +97,7 @@ export function cast(p,players,yaw=p.yaw,pitch=p.pitch){
   return cast(p,players,p.yaw+Math.cos(phase)*radius,p.pitch+Math.sin(phase)*radius);
  }
 
-export function player(id,name,team,index=0,bot=false,role='rifleman'){const c=classId(role);return{id,name,team,classId:c,...spawn(team,index),pitch:0,hp:100,alive:true,...loadout({team,classId:c}),kills:0,deaths:0,bot,input:{},nextFire:0,fireConsumed:0,cycleUntil:0,reloadUntil:0,respawnAt:0,invuln:0,moving:false,vx:0,vz:0,y:0,vy:0,jumpToken:0,helmet:true,coverDepth:0,coverRise:0,coverId:-1,coverNX:0,coverNZ:0}}
+export function player(id,name,team,index=0,bot=false,role='rifleman'){const c=classId(role);return{id,name,team,classId:c,...spawn(team,index),pitch:0,hp:100,alive:true,...loadout({team,classId:c}),kills:0,deaths:0,bot,input:{},nextFire:0,fireConsumed:0,cycleUntil:0,reloadUntil:0,respawnAt:0,invuln:0,moving:false,vx:0,vz:0,y:0,vy:0,jumpToken:0,helmet:true,coverDepth:0,coverRise:0,coverLean:0,coverLeanActive:false,coverId:-1,coverNX:0,coverNZ:0}}
 export class Match {
  constructor(code,rng=Math.random){this.rng=rng;this.brains=new BotBrains(WORLD,WALLS,rayBox,rng);this.code=code;this.players=new Map;this.events=[];this.clock=0;this.score=[0,0];this.round=480;this.over=false;}
  add(id,name,bot=false,team=null,role=null){if(team!==0&&team!==1){let counts=[0,0];for(let p of this.players.values())counts[p.team]++;team=counts[0]<=counts[1]?0:1}let index=[...this.players.values()].filter(q=>q.team===team).length;let p=player(id,name,team,this.players.size,bot,role??(bot?botClass(index):'rifleman'));p.invuln=this.clock+1.7;this.players.set(id,p);return p}
@@ -105,12 +106,12 @@ export class Match {
  tick(dt){this.clock+=dt;if(this.over){if(this.clock>=this.resetAt)this.restart();else return}
  this.round=Math.max(0,this.round-dt);
  for(let p of this.players.values()){
- if(!p.alive){if(this.clock>=p.respawnAt){Object.assign(p,spawn(p.team,Math.floor(this.rng()*5)),{hp:100,alive:true,...loadout(p),nextFire:0,cycleUntil:0,reloadUntil:0,invuln:this.clock+2,pitch:0,input:{},moving:false,vx:0,vz:0,y:0,vy:0,coverDepth:0,coverRise:0,coverId:-1,coverNX:0,coverNZ:0});this.brains.reset(p.id);this.events.push({type:'spawn',id:p.id})}continue}
+ if(!p.alive){if(this.clock>=p.respawnAt){Object.assign(p,spawn(p.team,Math.floor(this.rng()*5)),{hp:100,alive:true,...loadout(p),nextFire:0,cycleUntil:0,reloadUntil:0,invuln:this.clock+2,pitch:0,input:{},moving:false,vx:0,vz:0,y:0,vy:0,coverDepth:0,coverRise:0,coverLean:0,coverLeanActive:false,coverId:-1,coverNX:0,coverNZ:0});this.brains.reset(p.id);this.events.push({type:'spawn',id:p.id})}continue}
  if(p.bot)p.input=this.brains.input(p,[...this.players.values()],this.clock,dt);move(p,dt);
  const w=equipment(p);if(p.cycleUntil&&this.clock>=p.cycleUntil)p.cycleUntil=0;
  if(p.reloadUntil&&this.clock>=p.reloadUntil){let n=Math.min(w.capacity-p.ammo,p.reserve);p.ammo+=n;p.reserve-=n;p.reloadUntil=0;}
  if((p.input.reload||p.ammo===0)&&p.ammo<w.capacity&&p.reserve>0&&!p.reloadUntil&&!p.cycleUntil){p.reloadUntil=this.clock+w.reload;this.events.push({type:'reload',id:p.id})}
- if(p.input.fire&&(w.kind==='compact'||!p.input.fireToken||p.input.fireToken>(p.fireConsumed||0))&&p.ammo>0&&!p.reloadUntil&&!p.sprint&&this.clock>=p.nextFire){p.fireConsumed=p.input.fireToken||0;p.nextFire=this.clock+w.interval;if(w.kind==='bolt')p.cycleUntil=p.nextFire;p.ammo--;let r=virtualShot(p,this.players.values(),this.rng);this.events.push({type:'shot',id:p.id,weapon:w.id,from:[r.ox,r.oy,r.oz],to:[r.x,r.y,r.z]});
+ if(p.input.fire&&(w.kind==='compact'||!p.input.fireToken||p.input.fireToken>(p.fireConsumed||0))&&p.ammo>0&&!p.reloadUntil&&!p.sprint&&this.clock>=p.nextFire){p.fireConsumed=p.input.fireToken||0;p.nextFire=(w.kind==='compact'?Math.max(this.clock-dt,p.nextFire):this.clock)+w.interval;if(w.kind==='bolt')p.cycleUntil=p.nextFire;p.ammo--;let r=virtualShot(p,this.players.values(),this.rng);this.events.push({type:'shot',id:p.id,weapon:w.id,from:[r.ox,r.oy,r.oz],to:[r.x,r.y,r.z]});
  if(r.hit&&r.hit.invuln<=this.clock){let q=r.hit;const damage=HIT_DAMAGE[r.region]||HIT_DAMAGE.chest;q.hp=Math.max(0,q.hp-damage);this.events.push({type:'hit',id:q.id,by:p.id,hp:q.hp,region:r.region,damage,point:[r.x,r.y,r.z]});
  if(q.hp===0){q.alive=false;q.moving=false;q.vx=q.vz=q.vy=0;q.deaths++;q.respawnAt=this.clock+4;p.kills++;this.score[p.team]++;this.events.push({type:'down',id:q.id,by:p.id,x:q.x,y:q.y||0,z:q.z,yaw:q.yaw,dx:r.dx,dz:r.dz})}}}
  }

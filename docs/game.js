@@ -1,10 +1,10 @@
-import {CLASSES,equipment,classId} from './classes.js?v=17';
-import {Field} from './world.js?v=17a';
-import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=17';
-import {opponentInView} from './presentation.js?v=17';
-import {FieldSound} from './ambience.js?v=17';
+import {CLASSES,equipment,classId} from './classes.js?v=18';
+import {Field} from './world.js?v=18';
+import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=18';
+import {opponentInView} from './presentation.js?v=18';
+import {FieldSound} from './ambience.js?v=18';
 import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=17';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=17';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=18';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -112,7 +112,7 @@ function loop(){
 
  if(p.alive){let input=currentInput(p);if(input.fire&&p.ammo&&!p.reloadUntil){const rig=field.characters.get(selfId);if(rig)rig.ready=Math.max(rig.ready||0,.4)}if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;prevY=actor.y||0;local.tick(1/30);simAccum-=1/30}
  const actor=local.players.get(selfId),alpha=simAccum*30;
- p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;p.vx=actor.vx;p.vz=actor.vz;p.y=prevY+((actor.y||0)-prevY)*alpha;p.vy=actor.vy;p.jumpToken=actor.jumpToken;p.coverDepth=actor.coverDepth;p.coverId=actor.coverId;p.coverNX=actor.coverNX;p.coverNZ=actor.coverNZ;
+ p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;p.vx=actor.vx;p.vz=actor.vz;p.y=prevY+((actor.y||0)-prevY)*alpha;p.vy=actor.vy;p.jumpToken=actor.jumpToken;p.coverDepth=actor.coverDepth;p.coverRise=actor.coverRise;p.coverLean=actor.coverLean;p.coverLeanActive=actor.coverLeanActive;p.coverId=actor.coverId;p.coverNX=actor.coverNX;p.coverNZ=actor.coverNZ;
 if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&(actor.reloadUntil||actor.ammo===equipment(actor).capacity||actor.reserve===0))reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)
  const error=Math.hypot(correctionX,correctionZ),slack=Math.hypot(p.vx||0,p.vz||0)>.12?.38:.025
  if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;
@@ -159,8 +159,8 @@ window.addEventListener('keydown',e=>{if(mode==='menu')return;if(['Tab','ArrowUp
  if(e.code==='Space')requestJump();if(e.code==='KeyC'&&!(viewPlayer?.y>0))crouch=!crouch;if(e.code==='KeyR')reload=true;if(e.code==='Tab')toggleScores(true);if(e.code==='Escape'){if(!paused)pauseGame();else resume()}});
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')toggleScores(false)});
 window.addEventListener('blur',resetInput);document.addEventListener('visibilitychange',()=>{if(document.hidden)ambience?.stop();else if(mode!=='menu')ambience?.start();resetInput();previousFrame=performance.now();nextFrame=0});
-canvas.addEventListener('mousedown',e=>{if(mode==='menu'||paused||touch)return;audioStart();if(document.pointerLockElement!==canvas){pointer();dragLook={x:e.clientX,y:e.clientY}}if(e.button===0){fireSeq++;fire=true;tapUntil=performance.now()+260};if(e.button===2)aim=true});
-window.addEventListener('mouseup',e=>{if(touch)return;if(e.button===0)fire=false;if(e.button===2)aim=false;dragLook=null});
+canvas.addEventListener('mousedown',e=>{if(mode==='menu'||paused||touch)return;audioStart();if(document.pointerLockElement!==canvas){pointer();dragLook={x:e.clientX,y:e.clientY}}if(e.button===0){fireSeq++;fire=true;tapUntil=performance.now()+(equipment(viewPlayer).kind==='compact'?85:260)};if(e.button===2)aim=true});
+window.addEventListener('mouseup',e=>{if(touch)return;if(e.button===0){fire=false;if(equipment(viewPlayer).kind==='compact')tapUntil=Math.min(tapUntil,performance.now()+40)}if(e.button===2)aim=false;dragLook=null});
 window.addEventListener('mousemove',e=>{if(touch)return;if(document.pointerLockElement===canvas){if(performance.now()-lastPointerLock>180)aimDelta(e.movementX,e.movementY)}else if(dragLook){aimDelta(e.clientX-dragLook.x,e.clientY-dragLook.y);dragLook={x:e.clientX,y:e.clientY}}});
 window.addEventListener('contextmenu',e=>{if(mode!=='menu')e.preventDefault()});
 document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas){lastPointerLock=performance.now();dragLook=null}else if(mode!=='menu'&&!touch&&performance.now()-lastPointerLock>500&&!paused)pauseGame()});
@@ -204,9 +204,9 @@ look.addEventListener('pointermove',e=>{if(lookId!==e.pointerId)return;aimDelta(
 function lookEnd(e){if(e.pointerId===lookId)lookId=null}
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])look.addEventListener(ev,lookEnd);
 const fireButton=$('fire');let fx=0,fy=0;
-fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(fireId!==null||paused||mode==='menu')return;fireId=e.pointerId;fx=e.clientX;fy=e.clientY;fireButton.setPointerCapture(fireId);fireSeq++;fire=true;tapUntil=performance.now()+260;fireButton.classList.add('active');audioStart()});
+fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(fireId!==null||paused||mode==='menu')return;fireId=e.pointerId;fx=e.clientX;fy=e.clientY;fireButton.setPointerCapture(fireId);fireSeq++;fire=true;tapUntil=performance.now()+(equipment(viewPlayer).kind==='compact'?85:260);fireButton.classList.add('active');audioStart()});
 fireButton.addEventListener('pointermove',e=>{if(fireId!==e.pointerId)return;if(lookId===null)aimDelta(e.clientX-fx,e.clientY-fy);fx=e.clientX;fy=e.clientY});
-for(const ev of ['pointerup','pointercancel','lostpointercapture'])fireButton.addEventListener(ev,e=>{if(e.pointerId!==fireId)return;fireId=null;fire=false;fireButton.classList.remove('active');if(ev==='pointercancel')tapUntil=0});
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])fireButton.addEventListener(ev,e=>{if(e.pointerId!==fireId)return;fireId=null;fire=false;if(equipment(viewPlayer).kind==='compact')tapUntil=Math.min(tapUntil,performance.now()+40);fireButton.classList.remove('active');if(ev==='pointercancel')tapUntil=0});
 function action(id,fn){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();if(paused||mode==='menu')return;fn()});b.addEventListener('click',e=>{if(e.detail===0&&!paused&&mode!=='menu')fn()})}
 function requestJump(){if(paused||mode==='menu'||!viewPlayer?.alive||viewPlayer.y>.02||viewPlayer.vy>.1)return;crouch=false;$('crouch').classList.remove('active');jumpSeq++}
 action('jump',requestJump);

@@ -21,6 +21,32 @@ export function coverContact(p,walls){
  }
  return best;
 }
+// Sideways input is an avatar pose only while aiming and crouched against
+// actual scene geometry. Forward/back input always remains locomotion.
+export function coverLeanInput(p,walls,heading,x,z,dt){
+ let near=false;
+ if(p.crouch&&p.aim&&!(p.y>.035)&&Math.abs(z)<.24&&Math.hypot(p.vx||0,p.vz||0)<1.6){
+  for(const o of walls){
+   if(o.h<.72)continue;
+   const dx=p.x-o.x-clamp(p.x-o.x,-o.w/2,o.w/2),dz=p.z-o.z-clamp(p.z-o.z,-o.d/2,o.d/2);
+   const distance=Math.hypot(dx,dz);
+   if(distance<.001||distance>(p.coverLeanActive?.72:.59))continue;
+   // Do not grab unrelated scenery behind the avatar.
+   if((dx*Math.sin(heading)+dz*Math.cos(heading))/distance>.24)continue;
+   near=true;break;
+  }
+ }
+ p.coverLeanActive=near;
+ const target=near&&Math.abs(x)>.08?clamp(x,-1,1):0;
+ const prior=p.coverLean||0;
+ p.coverLean=prior+(target-prior)*(1-Math.exp(-Math.max(0,dt)*15));
+ if(!target&&Math.abs(p.coverLean)<.003)p.coverLean=0;
+ return near&&Math.abs(x)>.08?{x:0,z:0}:{x,z};
+}
+export function leanOffsets(p){
+ const l=clamp(p.coverLean||0,-1,1),cos=Math.cos(p.yaw||0),sin=Math.sin(p.yaw||0);
+ return {l,headX:.42*l*cos,headZ:-.42*l*sin,torsoX:.26*l*cos,torsoZ:-.26*l*sin,actionX:.35*l*cos,actionZ:-.35*l*sin};
+}
 export function updateCoverPose(p,walls,dt){
  const c=coverContact(p,walls);
  // Only the on-screen avatar rises, proportionate to the scene object.
@@ -38,7 +64,7 @@ export function updateCoverPose(p,walls,dt){
 }
 export function avatarProfile(p){
  const base=p.y||0,d=p.crouch?clamp(p.coverDepth||0):0,r=p.crouch?clamp(p.coverRise||0):0;
- return {head:(p.crouch?1.19-.56*d+.12*d*(1-d)+.46*r:1.65)+base,torso:(p.crouch?.82-.33*d+.31*r:1.13)+base,legs:(p.crouch?.35-.12*d+.13*r:.48)+base,
+ return {...leanOffsets(p),head:(p.crouch?1.19-.56*d+.12*d*(1-d)+.46*r:1.65)+base,torso:(p.crouch?.82-.33*d+.31*r:1.13)+base,legs:(p.crouch?.35-.12*d+.13*r:.48)+base,
   headRadius:.245-.055*d,torsoRadius:.38-.11*d,legRadius:.32-.07*d,armRadius:.185-.025*d,armOffset:.35-.08*d,
   actionHeight:(p.crouch?1.03-.49*d+.50*r:1.53)+base,eyeHeight:(p.crouch?1.15-.47*d+.37*r:1.52)+base,depth:d};
 }
