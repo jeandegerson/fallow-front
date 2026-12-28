@@ -28,3 +28,7 @@ html,body{height:100dvh;overscroll-behavior:none}body{--l:max(12px,env(safe-area
 .touch #run{position:fixed;left:calc(var(--l) + 4vw + clamp(113px,29vh,156px));bottom:calc(var(--b) + clamp(64px,18vh,148px))}
 .touch #lookpad{width:64%;top:52px}.touch #feed{top:54px;right:calc(var(--r) + 70px)}
 .touch #toast{top:20%;bottom:auto}.touch #aim.active,.touch #run.active,.touch #crouch.active{background:#dad3ac;color:#20221a}
+/* Floating movement origin, independent of camera and action buttons. */
+.touch #joystick{position:absolute;inset:0 auto 0 0;width:46%;height:100%;aspect-ratio:auto;border:0;border-radius:0;background:none;opacity:0;pointer-events:auto;z-index:1;touch-action:none}
+.touch #lookpad{width:54%}
+.touch .topbar{pointer-events:none}

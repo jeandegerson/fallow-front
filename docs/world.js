@@ -241,25 +241,28 @@ export class Field {
   c.duck+=(Number(!!q.crouch)-c.duck)*blend(14)
   c.ready=Math.max(0,(c.ready||0)-dt);c.weight+=(Number(!!q.aim||c.ready>0)-c.weight)*blend(18)
   c.load+=(Number(!!q.reloadUntil)-c.load)*blend(10)
-  c.run=((c.run||0)+(Number(!!q.sprint)-(c.run||0))*blend(10))
-  c.phase+=dist*(4.55-.86*c.run);c.kick*=Math.exp(-dt*8)
+  c.speed=(c.speed||0)+(Math.min(6.4,dist/dt)-(c.speed||0))*blend(12)
+  c.run=(c.run||0)+(clamp((c.speed-3.35)/1.25,0,1)-(c.run||0))*blend(10)
+  const jog=clamp((c.speed-2.15)/1.25,0,1)
+  c.push=(c.push||0)+(clamp(dist/dt-c.speed,-2,2)-(c.push||0))*blend(11)
+  c.phase+=dist*(5.04-.68*jog-.55*c.run);c.kick*=Math.exp(-dt*8)
   c.breath=(c.breath||0)+dt*(2.45+c.pace*1.3)
   c.bank=(c.bank||0)+(clamp(turn*.48-side*c.pace*.06,-.15,.15)-(c.bank||0))*blend(10)
-  const t=c.phase,w=c.pace,d=c.duck,h=.865-.395*d+(.027+.024*c.run)*w*Math.cos(2*t)+.006*Math.sin(c.breath),lean=.129+.135*d+w*(.088+.078*c.run),sway=.048*w*Math.sin(t)+c.bank*.51
+  const t=c.phase,w=c.pace,d=c.duck,h=.865-.395*d+(.018+.013*jog+.015*c.run)*w*Math.cos(2*t-.22)+.006*Math.sin(c.breath),lean=.129+.135*d+w*(.038+.046*jog+.086*c.run)+.032*c.push,sway=.048*w*Math.sin(t)+c.bank*.51
   const j=[V(sway,h+.657,lean+.079),V(sway,h+.49,lean),V(0,h,0)]
-  const gun=c.gun;const carry=(1-c.weight),swing=Math.sin(t)*w
+  const gun=c.gun;const carry=(1-c.weight),swing=Math.sin(t-.34)*w
   gun.position.set(.188+.215*carry+.043*swing,h+.445-.218*carry-.105*c.load+.032*w*Math.cos(2*t-.48)+.009*Math.sin(c.breath),lean+.056-.048*carry-c.kick*.073)
   gun.rotation.set(-q.pitch+.17*(1-c.weight)+.48*c.load-.13*c.kick,-.119-.89*carry-.29*c.load+.086*swing*carry,-.19*carry+.08*swing+.34*c.load)
   const grip=z=>V(gun.position.x+Math.sin(gun.rotation.y)*z,gun.position.y-Math.sin(gun.rotation.x)*z,gun.position.z+Math.cos(gun.rotation.x)*Math.cos(gun.rotation.y)*z)
   for(let s of [-1,1]){
-   let i=s<0?3:6,b=i===3?9:12,step=Math.asin(.92*Math.sin(t))*w*s*(.258+.074*c.run),lift=Math.max(0,s*Math.cos(t))*w
+   let i=s<0?3:6,b=i===3?9:12,step=Math.asin(.92*Math.sin(t))*w*s*(.216+.049*jog+.048*c.run),lift=Math.max(0,s*Math.cos(t))*w
    j[i]=V(sway+s*.222,h+.477,lean)
    j[i+1]=V(s*(.31+.044*w),h+.197+.109*c.weight+.033*s*swing,lean+.127-.19*carry*(s>0?1:0))
    j[i+2]=grip(s<0?.591:.162)
    if(s<0)j[i+2].y+=c.load*(.11*Math.sin(performance.now()*.012)-.11)
-   j[b]=V(s*.123,h-.025,0)
+   j[b]=V(s*.123+sway*.33,h-.025-.017*s*swing,s*.045*swing)
    j[b+1]=V(s*.127+step*side*.51,h*.51+.045*lift,.088+.235*d+step*forward*.5+lift*.126)
-   j[b+2]=V(s*.136+step*side,.082+lift*(.14+.115*c.run),step*forward-.116*d-.105*c.run*lift)
+   j[b+2]=V(s*.136+step*side,.082+lift*(.085+.057*jog+.094*c.run),step*forward-.116*d-.105*c.run*lift)
   }
   // Damped active joints follow gait targets. Retain velocities on release.
   if(!c.j){c.j=j.map(v=>v.clone());c.vel=j.map(()=>V(0,0,0))}
@@ -276,6 +279,11 @@ export class Field {
   this.skin(c,c.j)
   c.body.rotationQuaternion.multiplyInPlace(B.Quaternion.RotationYawPitchRoll(-.21*swing-.22*carry,.025*Math.sin(c.breath)-.05*c.kick,.068*swing-c.bank))
   c.head.rotationQuaternion.multiplyInPlace(B.Quaternion.RotationYawPitchRoll(.075*swing,-q.pitch*.48+.09,0))
+  for(let i=0;i<2;i++){
+   const cycle=(i?1:-1)*Math.cos(t)
+   const roll=Math.max(0,cycle)*w*(.26+.32*c.run)
+   c.boots[i].rotationQuaternion.multiplyInPlace(B.Quaternion.RotationAxis(B.Axis.X,roll))
+  }
   c.vx=dx/dt;c.vz=dz/dt
  }
  remove(id){let ch=this.characters.get(id);if(ch){this.clearRig(ch);this.characters.delete(id)}}
