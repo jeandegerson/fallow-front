@@ -1,10 +1,11 @@
-import {Field} from './world.js';
+import {Field} from './world.js?v=2';
 import {Match,move,clamp,angleDiff,WALLS,WORLD,spawn} from './sim.js';
+import {opponentInView} from './presentation.js';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
 let field=null, mode='menu',socket=null,local=null,selfId=null,state=null,players=new Map(),viewPlayer=null,paused=false,scoreOpen=false,yaw=0,pitch=-.12,fire=false,aim=false,crouch=false,sprint=false,reload=false,moveX=0,moveZ=0,frame=0,lastSent=0,simAccum=0,lastUpdate=0,wasAlive=false,roomCode='',toastTimer,dragLook=null,connected=false;
-let correctionX=0,correctionZ=0,prevX=0,prevZ=0;let sound=null, lastCombat=0, bootTime=performance.now()/1000, menuName='Rifleman', lastPointerLock=0;
+let awareness=false,awarenessAt=0;let correctionX=0,correctionZ=0,prevX=0,prevZ=0;let sound=null, lastCombat=0, bootTime=performance.now()/1000, menuName='Rifleman', lastPointerLock=0;
 $('room').value=(query.get('room')||'').replace(/[^a-zA-Z0-9]/g,'').slice(0,8).toUpperCase();
 try{$('callsign').value=localStorage.getItem('fallow-callsign')||''}catch{}
 const status=(s,error=false)=>{$('status').textContent=s;$('status').classList.toggle('error',error)};
@@ -15,7 +16,7 @@ function audioStart(){try{if(!sound)sound=new (window.AudioContext||window.webki
 function soundShot(volume=.12){if(!sound||sound.state!=='running')return;try{let d=.28,b=sound.createBuffer(1,sound.sampleRate*d,sound.sampleRate),arr=b.getChannelData(0);for(let i=0;i<arr.length;i++){let t=i/sound.sampleRate;arr[i]=(Math.random()*2-1)*Math.exp(-t*20)*(.76+.24*Math.sin(t*2200))}let src=sound.createBufferSource(),filter=sound.createBiquadFilter(),gain=sound.createGain();src.buffer=b;filter.type='lowpass';filter.frequency.value=2100;gain.gain.value=volume;src.connect(filter);filter.connect(gain);gain.connect(sound.destination);src.start()}catch{}}
 function clickSound(){if(!sound||sound.state!=='running')return;let o=sound.createOscillator(),g=sound.createGain();o.type='triangle';o.frequency.setValueAtTime(170,sound.currentTime);o.frequency.exponentialRampToValueAtTime(65,sound.currentTime+.05);g.gain.setValueAtTime(.05,sound.currentTime);g.gain.exponentialRampToValueAtTime(.001,sound.currentTime+.07);o.connect(g);g.connect(sound.destination);o.start();o.stop(sound.currentTime+.08)}
 function saveName(){menuName=roomName();try{localStorage.setItem('fallow-callsign',menuName)}catch{}}
-function resetInput(){keys.clear();stick=lookId=null;pace=targetPace=0;tapUntil=0;stickX=stickZ=lookX=lookY=0;fire=false;aim=false;moveX=moveZ=0;sprint=false;reload=false;document.querySelectorAll('.touchbuttons button').forEach(b=>b.classList.remove('active'))}
+function resetInput(){awareness=false;awarenessAt=0;keys.clear();stick=lookId=null;pace=targetPace=0;tapUntil=0;stickX=stickZ=lookX=lookY=0;fire=false;aim=false;moveX=moveZ=0;sprint=false;reload=false;document.querySelectorAll('.touchbuttons button').forEach(b=>b.classList.remove('active'))}
 function pointer(){if(touch||document.pointerLockElement===canvas)return;try{let q=canvas.requestPointerLock?.();q?.catch?.(()=>{})}catch{}}
 function enter(kind,id,code,snap){mode=kind;selfId=id;roomCode=code;connected=kind==='online';state=null;players.clear();field.reset();paused=false;scoreOpen=false;wasAlive=false;viewPlayer=null;pitch=-.12;resetInput();crouch=false;
  $('lobby').hidden=true;$('hud').hidden=false;$('scoreboard').hidden=true;$('pausemenu').hidden=true;$('invite').hidden=kind!=='online';$('roomtag').textContent=kind==='online'?'ROOM '+code:'PRACTICE';$('copy').hidden=kind!=='online';$('feed').replaceChildren();$('announcement').hidden=true;audioStart();applyState(snap,true);if(!touch){toast('Click the battlefield to capture the mouse. ESC to pause.')}else toast('Drag farther on the left to jog or run. Swipe on the right to look.');}
@@ -95,7 +96,7 @@ function loop(){
  pitch=clamp(pitch-lookY*lookResponse,-.76,.72)
  lookX*=1-lookResponse;lookY*=1-lookResponse
 
- if(p.alive){let input=currentInput(p);if(input.fire&&p.ammo&&!p.reloadUntil){const rig=field.characters.get(selfId);if(rig)rig.ready=.4}if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;local.tick(1/30);simAccum-=1/30}
+ if(p.alive){let input=currentInput(p);if(input.fire&&p.ammo&&!p.reloadUntil){const rig=field.characters.get(selfId);if(rig)rig.ready=Math.max(rig.ready||0,.4)}if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;local.tick(1/30);simAccum-=1/30}
  const actor=local.players.get(selfId),alpha=simAccum*30;
  p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;
 if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&actor.reloadUntil)reload=false;else if(input.reload&&actor.ammo===8)reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)
@@ -103,7 +104,11 @@ if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=n
  if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;
  p.x+=correctionX*k;p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.fire!==loop.trigger)&&socket?.readyState===WebSocket.OPEN){loop.trigger=input.fire;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
  field.view(viewPlayer,yaw,pitch,aim,dt); }else{field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
- for(let q of players.values()){let visual=q.id===selfId?{...viewPlayer,yaw,pitch,aim,crouch,moving:p.alive&&!paused&&(Math.hypot(moveX,moveZ)>.1||['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys.has(k))),sprint:viewPlayer.sprint}:q;if(touch&&q.id!==selfId&&Math.hypot(q.x-p.x,q.z-p.z)>22){
+ // A local animation cue, evaluated at 10 Hz to avoid additional per-frame work.
+ // It neither moves the camera nor changes the actual aim/fire inputs.
+ if(!p.alive||paused){awareness=false;awarenessAt=0}
+ else if(now>=awarenessAt){awareness=opponentInView(p,field.camera.position,yaw,pitch,players.values(),WALLS,awareness);awarenessAt=now+100}
+ for(let q of players.values()){let visual=q.id===selfId?{...viewPlayer,yaw,pitch,aim,visualReady:awareness,crouch,moving:p.alive&&!paused&&(Math.hypot(moveX,moveZ)>.1||['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys.has(k))),sprint:viewPlayer.sprint}:q;if(touch&&q.id!==selfId&&Math.hypot(q.x-p.x,q.z-p.z)>22){
  const ch=field.characters.get(q.id)
  if(ch&&frame%2){ch.pending=(ch.pending||0)+dt;continue}
  field.pose(visual,dt+(ch?.pending||0),false);if(ch)ch.pending=0
