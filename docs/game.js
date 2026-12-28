@@ -1,9 +1,9 @@
-import {Field} from './world.js?v=14';
-import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=12';
-import {opponentInView} from './presentation.js?v=5';
-import {FieldSound} from './ambience.js?v=12';
+import {Field} from './world.js?v=16';
+import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=16';
+import {opponentInView} from './presentation.js?v=16';
+import {FieldSound} from './ambience.js?v=16';
 import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=12';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=12';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=16';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -111,7 +111,7 @@ function loop(){
 
  if(p.alive){let input=currentInput(p);if(input.fire&&p.ammo&&!p.reloadUntil){const rig=field.characters.get(selfId);if(rig)rig.ready=Math.max(rig.ready||0,.4)}if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;prevY=actor.y||0;local.tick(1/30);simAccum-=1/30}
  const actor=local.players.get(selfId),alpha=simAccum*30;
- p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;p.vx=actor.vx;p.vz=actor.vz;p.y=prevY+((actor.y||0)-prevY)*alpha;p.vy=actor.vy;p.jumpToken=actor.jumpToken;
+ p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;p.vx=actor.vx;p.vz=actor.vz;p.y=prevY+((actor.y||0)-prevY)*alpha;p.vy=actor.vy;p.jumpToken=actor.jumpToken;p.coverDepth=actor.coverDepth;p.coverId=actor.coverId;p.coverNX=actor.coverNX;p.coverNZ=actor.coverNZ;
 if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&(actor.reloadUntil||actor.ammo===8||actor.reserve===0))reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)
  const error=Math.hypot(correctionX,correctionZ),slack=Math.hypot(p.vx||0,p.vz||0)>.12?.38:.025
  if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;

@@ -1,6 +1,7 @@
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=12';
+import {avatarProfile} from './cover-pose.js?v=16';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=16';
 import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=12';
-import {blendPose,spring,twoBoneMid} from './presentation.js?v=5';
+import {blendPose,spring,twoBoneMid} from './presentation.js?v=16';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
 import {crouchGait} from './crouch-gait.js?v=14';
@@ -459,6 +460,14 @@ export class Field {
   const low=crouchGait(c.gait.phase,gait.stride*(1-airPose),lowRun),lowBlend=d*(1-airPose);
   const body={...gait.body};
   for(const key of ['x','y','z','pitch','yaw','roll'])body[key]+=(low.body[key]-body[key])*lowBlend;
+  const cover=c.coverBlend=blendPose(c.coverBlend||0,clamp(q.coverDepth||0,0,1)*d,dt,18,16);
+  const nx=(q.coverNX||0)*Math.cos(root.rotation.y)-(q.coverNZ||0)*Math.sin(root.rotation.y);
+  const nz=(q.coverNX||0)*Math.sin(root.rotation.y)+(q.coverNZ||0)*Math.cos(root.rotation.y);
+  // Fit the low pose inside the avatar's existing footprint. No root teleport.
+  const bodyOffset=cover*(.10+.19*Math.max(0,-nz));
+  body.x+=nx*bodyOffset;body.z+=nz*bodyOffset;
+  body.y+=(.275-body.y)*cover;body.pitch+=(1.03-body.pitch)*cover;
+  body.roll*=1-cover*.70;body.yaw*=1-cover*.70;
   // Secondary inertia belongs to the upper body, leaving the TCW foot cycle intact.
   const leanZ=springTo('accelerationLean',clamp(localAZ*.011,-.14,.14),15,.64);
   const leanX=springTo('turnLean',clamp(-localAX*.010,-.13,.13),15,.64);
@@ -490,13 +499,15 @@ export class Field {
    if(lowBlend>.001){
     const step=low.feet[i],swing=rotate(V(0,0,step.z),sideways);
     const ankleTarget=V(sign*(.134+.025*brace)+swing.x,step.y,-.055+swing.z);
+    const coverFoot=V(pelvis.x+sign*.15,.075,pelvis.z+(i?.10:-.025));
+    ankleTarget.copyFrom(B.Vector3.Lerp(ankleTarget,coverFoot,cover));
     let ankle=B.Vector3.Lerp(j[b+2],ankleTarget,lowBlend);
     const reach=ankle.subtract(hip),length=reach.length();
     if(length>2*L-.002)ankle=hip.add(reach.scale((2*L-.002)/length));
     const hint=B.Vector3.Lerp(j[b+1],hip.add(rotate(V(0,-.14,.36),sideways)),lowBlend);
     const mid=twoBoneMid(hip,ankle,hint,L,L);
     j[b+1]=V(mid.x,mid.y,mid.z);j[b+2]=ankle;
-    const lowBoot=B.Quaternion.RotationYawPitchRoll(Math.asin(lateral)*.72,step.boot,0);
+    const lowBoot=B.Quaternion.RotationYawPitchRoll(Math.asin(lateral)*.72,step.boot*(1-cover),0);
     boot=B.Quaternion.Slerp(boot,lowBoot,lowBlend);
    }
    feet.push(boot);
@@ -517,11 +528,14 @@ export class Field {
   const gun=c.gun,armSwing=(armAngles[1]-armAngles[0])*.5;
   const carryLag=springTo('lowCarry',lowRun*armSwing,19,.76);
   const propPos=pelvis.add(rotate(V(.19+.10*carry+.024*armSwing*carry,.48-.28*carry-.19*loading.lower+.009*breath-.04*brake,.12-.075*carry+.045*carryLag*carry),bodyQ));
-  propPos.z-=.125*recoil;propPos.y-=.035*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
+  propPos.z-=.125*recoil;propPos.y+=.095*cover-.035*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
   const propTilt=springTo('propTilt',-q.pitch*c.weight+.38*carry+.60*loading.lower+.035*armSwing*carry+.08*brake);
   const propYaw=springTo('propYaw',-.10-.78*carry-.34*loading.turn+.075*armSwing*carry+body.yaw*.33);
   const propRoll=springTo('propRoll',-.24*carry+.065*armSwing*carry+ .26*loading.turn+body.roll*.55);
-  gun.rotation.set(propTilt-.25*recoil+bodyPitch*carry*.45+.06*localHitZ*flinch,propYaw+.065*flinch*localHitX,propRoll+.12*flinch*localHitX);
+  const ordinaryPropPitch=propTilt-.25*recoil+bodyPitch*carry*.45+.06*localHitZ*flinch;
+  // Keep the decorative carried prop clear of the floor in the lowered pose.
+  const tuckedPropPitch=.055+.04*loading.lower-.10*recoil;
+  gun.rotation.set(ordinaryPropPitch+(tuckedPropPitch-ordinaryPropPitch)*cover,propYaw+.065*flinch*localHitX,propRoll+.12*flinch*localHitX);
   const propRotation=B.Matrix.RotationYawPitchRoll(gun.rotation.y,gun.rotation.x,gun.rotation.z);
   const shoulders=[-1,1].map(sign=>pelvis.add(rotate(V(sign*.207,.456,0),bodyQ)));
   const grips=[-1,1].map((sign,i)=>B.Vector3.TransformCoordinates(V(sign*.035,-.028,i?.115:.40),propRotation));
@@ -548,7 +562,7 @@ export class Field {
   if(!c.j){c.j=j.map(v=>v.clone());c.vel=j.map(()=>V(0,0,0))}
   for(let i=0;i<15;i++){c.vel[i].copyFrom(j[i].subtract(c.j[i]).scale(1/dt));c.j[i].copyFrom(j[i])}
   this.skin(c,c.j);c.body.rotationQuaternion=bodyQ;
-  c.head.rotationQuaternion=bodyQ.multiply(B.Quaternion.RotationYawPitchRoll(-.08*localHitX*flinch,-q.pitch*.38-bodyPitch*(.20+.73*lowRun)+.11*recoil+.065*brace+.08*brake+.18*loading.inspect,-.12*localHitX*flinch));
+  c.head.rotationQuaternion=bodyQ.multiply(B.Quaternion.RotationYawPitchRoll(-.08*localHitX*flinch,-q.pitch*.38-bodyPitch*(.20+.73*lowRun+.67*cover)+.11*recoil+.065*brace+.08*brake+.18*loading.inspect,-.12*localHitX*flinch));
   for(let i=0;i<2;i++)c.boots[i].rotationQuaternion=feet[i];
   c.vx=dx/dt;c.vz=dz/dt;
  }
@@ -558,7 +572,7 @@ export class Field {
   if(actor){
    const motion=actor.motion??(actor.motion={}),h=motion.hit??(motion.hit={x:0,v:0,dx:0,dz:0});h.dx=dx/dist;h.dz=dz/dist;h.x=Math.min(1.15,h.x+.55);h.v=Math.min(19,h.v+12);
   }
-  const point=V(target.x,(target.crouch?.83:1.25)+(target.y||0),target.z);
+  const point=V(target.x,avatarProfile(target).torso,target.z);
   // Use the existing virtual event endpoint when it actually coincides with this figure.
   const end=e.point?V(...e.point):this.lastVisualShot?.get(e.by);
   if(end&&Math.hypot(end.x-target.x,end.z-target.z)<.7&&end.y>=.0&&end.y<2.1+(target.y||0))point.copyFrom(end);
@@ -648,7 +662,7 @@ export class Field {
  }let d=b.subtract(a).normalize();let line=B.MeshBuilder.CreateLines('tracer',{points:[a,b]},this.scene);line.color=C('#e8ca77');line.alpha=.38;line.isPickable=false;this.effects.push({mesh:line,life:.067});if(b.y<.12||WALLS.some(o=>Math.abs(b.x-o.x)<o.w/2+.08&&Math.abs(b.z-o.z)<o.d/2+.08&&b.y<o.h+.08))this.impactParticles.burst('dust',b,-d.x,-d.z,this.mobile?4:7);}
  stepEffects(dt){this.updateImpactBatch(dt);this.effects=this.effects.filter(e=>{e.life-=dt;if(e.life>0)return true;e.mesh.dispose();return false})}
  view(p,yaw,pitch,aim,dt){this.zoom=(this.zoom||0)+(Number(aim)-(this.zoom||0))*(1-Math.exp(-dt*15))
- this.eye=(this.eye??1.68)+((p.crouch?1.19+.09*clamp((Math.hypot(p.vx||0,p.vz||0)-2.05)/(CROUCH_RUN_SPEED-2.05),0,1):1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
+ this.eye=(this.eye??1.68)+((p.crouch?1.19-.10*clamp(p.coverDepth||0,0,1)+.09*clamp((Math.hypot(p.vx||0,p.vz||0)-2.05)/(CROUCH_RUN_SPEED-2.05),0,1):1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
  this.recoil=(this.recoil||0)*Math.exp(-dt*10);pitch+=this.recoil
  this.jumpEye=(this.jumpEye||0)+((p.y||0)-(this.jumpEye||0))*(1-Math.exp(-dt*23));
  let height=this.eye+this.jumpEye,dist=3.82-1.64*this.zoom,side=.74-.25*this.zoom;
@@ -660,7 +674,7 @@ export class Field {
  this.camera.position.copyFrom(target);this.camera.setTarget(target.add(dir.scale(30)));this.camera.fov+=( (.83-.23*this.zoom)-this.camera.fov)*Math.min(1,dt*28);return {pivot,dir,camera:target}}
  aim(p,yaw,pitch){let dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));let c=this.camera.position;let t=42;
  for(let w of WALLS){let d=rayBox(c.x,c.y,c.z,dir.x,dir.y,dir.z,w);if(d>0.05)t=Math.min(t,d)}
- if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),origin=V(p.x,(p.crouch?1.03:1.53)+(p.y||0),p.z),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}
+ if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),origin=V(p.x,avatarProfile(p).actionHeight,p.z),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}
  menu(t){let a=.55+t*.014;let target=V(0,1,-1);this.camera.position.set(Math.sin(a)*38,10.5,Math.cos(a)*-41);this.camera.setTarget(target);this.camera.fov=.84}
  reset(){this.jumpEye=0;for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];this.impactParticles.clear();this.impactMesh.setEnabled(false);this.lastVisualShot.clear();}
 }
