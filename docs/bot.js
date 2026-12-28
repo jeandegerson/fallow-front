@@ -2,11 +2,12 @@ import {avatarProfile} from './cover-pose.js?v=25';
 // Fictional NPC behaviour for this particular game map.
 // All movement is passed through the same player input and collision code.
 import {NavGrid} from './nav.js?v=11';
-import {makeShelters,sheltered,chooseShelter} from './cover.js?v=12';
+import {makeShelters,sheltered,chooseShelter} from './cover.js?v=27';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const PATROL=[[-16,-9],[16,-9],[-34,13],[34,13],[-12,25],[12,25],[0,-16],[-28,-24],[29,-24],[0,16]];
+import {newThrowable,advanceThrowable} from './throwable-game.js?v=21';
 export class BotBrains{
  constructor(world,walls,rayBox,rng=Math.random){this.world=world;this.walls=walls;this.rayBox=rayBox;this.rng=rng;this.states=new Map();this.nav=null;this.markers=null}
  reset(id){if(id==null)this.states.clear();else this.states.delete(id)}
@@ -49,16 +50,27 @@ export class BotBrains{
     }
    }
    if(c.phase==='travel'){
-    if(dist(p,c.slot)<.85){c.phase='wait';c.arrived=clock;c.until=clock+1.05+this.rng()*1.15;s.route=[];s.nextPlan=0}
+    if(dist(p,c.slot)<.4){c.phase='wait';c.arrived=clock;c.until=clock+1.05+this.rng()*1.15;s.route=[];s.nextPlan=0}
     else if(clock>c.until){this.clearCover(s,clock)}
-   }else if(c.phase==='wait'){
-    if(injured)c.until=Math.min((c.arrived??clock)+3.3,Math.max(c.until,s.dangerUntil));
-    if(clock>=c.until){
-     // When the game's warning has faded, continue via another map marker
-     // if one exists rather than committing to a long exposed roam.
-     const advance=!!(known&&s.goal&&dist(p,s.goal)>9&&clock>=s.dangerUntil);
-     this.clearCover(s,clock,advance);
+   }else if(c.phase==='peek'){
+    if(injured||p.reloadUntil||clock>=c.until){
+     c.phase='wait';c.until=clock+.65+this.rng()*.65;
     }
+   }else if(clock>=c.until){
+    if(p.reloadUntil>clock)c.until=p.reloadUntil+.15;
+    else if(known&&(c.peeks||0)<3){
+     c.phase='peek';c.peeks=(c.peeks||0)+1;c.until=clock+1.55+this.rng()*.65;
+     const o=this.walls[c.slot.object];
+     c.side=0;
+     if(o.h>=1.5){
+      const yaw=Math.atan2(known.x-p.x,known.z-p.z);
+      for(const side of [-1,1]){
+       const test={...p,yaw,crouch:true,coverLean:side};
+       if(this.clearShot(test,known)){c.side=side;break}
+      }
+      if(!c.side)this.clearCover(s,clock,true);
+     }
+    }else this.clearCover(s,clock,!!known);
    }
    if(s.cover)return;
   }
@@ -73,8 +85,19 @@ export class BotBrains{
   const slot=chooseShelter({nav:this.nav,markers:this.markers,p,known:threatened?known:null,goal:s.goal,last:s.lastShelter,avoid:s.recentShelters,advance:s.coverAdvance&&!injured&&!recovery,reserved,walls:this.walls,rayBox:this.rayBox});
   if(!slot){s.coverAdvance=false;s.coverNext=clock+1.5;return}
   s.cover={phase:'travel',slot,started:clock,until:clock+6,knownAt:known?.at||0,threatened:!!threatened};s.coverAdvance=false;
-  if(dist(p,slot)<.85){s.cover.phase='wait';s.cover.arrived=clock;s.cover.until=clock+1.15+this.rng()*1.0}
+  if(dist(p,slot)<.4){s.cover.phase='wait';s.cover.arrived=clock;s.cover.until=clock+1.15+this.rng()*1.0}
   s.nextPlan=0;s.planned=null;s.route=[];
+ }
+ clearShot(p,q){
+  const a=avatarProfile(p),b=avatarProfile(q);
+  const x=p.x+a.actionX,z=p.z+a.actionZ;
+  const dx=q.x+b.torsoX-x,dz=q.z+b.torsoZ-z,dy=b.torso-a.actionHeight,d=Math.hypot(dx,dy,dz);
+  return d>.1&&!this.walls.some(o=>this.rayBox(x,a.actionHeight,z,dx/d,dy/d,dz/d,o)<d-.1);
+ }
+ safeThrow(p,q,players,charge){
+  const g=newThrowable(0,p,charge,0);
+  for(let i=1;i<=12;i++)advanceThrowable(g,g.flight*i/12,this.walls,this.rayBox);
+  return dist(g,q)<2.8&&!players.some(f=>f.alive&&f.team===p.team&&dist(g,f)<4.5);
  }
  decide(p,s,players,clock){
   const friends=[],seen=[];
@@ -105,6 +128,16 @@ export class BotBrains{
   s.lookBias=(this.rng()-.5)*.058;s.heightBias=(this.rng()-.5)*.040;
   if(old!==s.mode&&!s.cover){s.nextPlan=0;s.route=[]}
   this.coverPlan(p,s,players,clock,injured);s.lastHP=p.hp;
+  if(injured&&(!s.cover||s.cover.phase==='travel')&&!p.reloadUntil&&clock>(s.jumpAfter||0)&&this.rng()<.32){
+   s.jumpAfter=clock+5;s.jump=(p.jumpToken||0)+1;
+  }
+  if(e&&(!s.cover||s.cover.phase==='peek')&&!p.reloadUntil&&p.grenadeCount&&!s.toss&&clock>s.reactAt&&clock>(s.checkThrow||0)){
+   s.checkThrow=clock+1.5;
+   const range=dist(p,e),charge=(range-4)/16;
+   if(range>7&&range<19&&this.rng()<.42&&this.safeThrow({...p,crouch:false},e,players,charge)){
+    s.toss={until:clock+charge*1.15,goal:{x:e.x,z:e.z}};s.checkThrow=clock+12;
+   }
+  }
   s.nextThink=clock+.18+this.rng()*.08;
  }
  input(p,players,clock,dt){
@@ -117,7 +150,7 @@ export class BotBrains{
   const movementGoal=s.cover?(s.cover.phase==='travel'?s.cover.slot:null):s.goal;
   if(movementGoal)this.route(p,s,movementGoal,clock);else{s.route=[];s.planned=null}
   while(s.route.length&&dist(p,s.route[0])<.65)s.route.shift();
-  const waypoint=s.route[0];let dx=0,dz=0;
+  const waypoint=s.route[0]||(s.cover?.phase==="travel"&&dist(p,s.cover.slot)<1.3?s.cover.slot:null);let dx=0,dz=0;
   if(waypoint){const d=Math.max(.001,dist(p,waypoint)),pace=clamp(d/.8,.25,1);dx=(waypoint.x-p.x)/d*pace;dz=(waypoint.z-p.z)/d*pace;}
   // Soft crowd avoidance prevents avatars following exactly the same footprint.
   // Keep the resulting small change within navigable game-map space.
@@ -131,14 +164,29 @@ export class BotBrains{
   const travel=s.desired?Math.atan2(dx,dz):p.yaw;
   // Use perceived positions only; a hidden player does not update a memory.
   const e=s.visible&&players.find(q=>q.id===s.visible.id&&q.alive&&this.sense(p,q));
-  const seeking=s.cover?.phase==='travel',hiding=s.cover?.phase==='wait';
-  const engaging=!seeking&&s.mode==='engage'&&!!e&&clock>=s.reactAt;
-  const perceived=s.visible;
-  const desired=e&&s.mode!=='regroup'&&!seeking?Math.atan2(perceived.x-p.x,perceived.z-p.z)+(s.lookBias||0):travel;
+  if(s.toss){
+   const {until,goal}=s.toss;
+   const release=clock>=until;
+   if(release)s.toss=null;
+   if(!release||this.safeThrow(p,goal,players,clamp((clock-p.throwStart)/1.15,0,1))){
+    return {yaw:Math.atan2(goal.x-p.x,goal.z-p.z),pitch:0,mx:0,mz:0,slot:'grenade',throwing:!release,throwToken:release?(p.throwConsumed||0)+1:0};
+   }
+  }
+  const seeking=s.cover?.phase==='travel',hiding=s.cover?.phase==='wait',peek=s.cover?.phase==='peek';
+  const target=e||((hiding||peek)&&s.memory);
+  const mobile=!!e&&s.desired&&p.classId!=='sniper'&&s.mode!=='regroup'&&dist(p,e)<(p.classId==='assault'?22:29);
+  const engage=!!target&&!hiding&&(peek||mobile||(!seeking&&s.mode==='engage'));
+  const a=avatarProfile(p),b=target&&avatarProfile(target);
+  const dxAim=target?target.x+b.torsoX-p.x-a.actionX:0,dzAim=target?target.z+b.torsoZ-p.z-a.actionZ:0;
+  const desired=engage||hiding&&target?Math.atan2(dxAim,dzAim)+s.lookBias:travel;
   const yaw=p.yaw+clamp(diff(desired,p.yaw),-dt*5.5,dt*5.5);
-  const pitch=e&&s.mode!=='regroup'&&!seeking?Math.atan2((perceived.y||0)+(perceived.crouch?.92:1.30)-(p.y||0)-(p.crouch?1.03:1.53),Math.max(.5,dist(p,perceived)))+(s.heightBias||0):0;
-  // A deliberate pause before a virtual action, rather than perfect tracking.
-  const ready=engaging&&Math.abs(diff(desired,yaw))<.14&&Math.hypot(p.vx||0,p.vz||0)<.8;
-  return {heading:travel,yaw,pitch,mx:0,mz:clamp(here,0,1),aim:engaging,fire:ready&&Math.sin(clock*2.8+s.patrol)>-.15,reload:p.ammo===0||s.mode==='regroup'&&p.ammo<4,crouch:!!hiding||!!(seeking&&s.cover.threatened),sprint:!!seeking&&!!s.cover.threatened&&here>.7};
+  const pitch=engage?Math.atan2(b.torso-a.actionHeight,Math.hypot(dxAim,dzAim))+s.heightBias:0;
+  const ready=engage&&e&&clock>=s.reactAt&&Math.abs(diff(desired,yaw))<.11&&!p.reloadUntil&&
+   (mobile||Math.hypot(p.vx||0,p.vz||0)<.8)&&Math.sin(clock*2.8+s.patrol)>(mobile?.32:-.25)&&this.clearShot(p,e);
+  const jump=s.jump||0;s.jump=0;
+  return {heading:peek?yaw:travel,yaw,pitch,mx:peek?s.cover.side:0,mz:clamp(here,0,1),aim:engage&&!mobile,
+   fire:!!ready,jump,reload:p.ammo===0||s.mode==='regroup'&&p.ammo<4,
+   crouch:!jump&&!!(hiding||peek||(seeking&&!mobile&&s.cover.threatened)),sprint:!!(seeking&&!mobile&&s.cover.threatened&&here>.7)};
+
  }
 }

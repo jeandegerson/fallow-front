@@ -1,6 +1,6 @@
 import {THROWABLE_COUNT,chargeFraction,newThrowable,advanceThrowable,virtualBlastHP} from './throwable-game.js?v=21';
 import {equipment,classId,botClass,loadout} from './classes.js?v=18';
-import {BotBrains} from './bot.js?v=25';
+import {BotBrains} from './bot.js?v=27';
 import {updateCoverPose,avatarProfile,coverLeanInput} from './cover-pose.js?v=25';
 // Shared game rules: browser practice and authoritative multiplayer server.
 export const WORLD={x:62,z:56};

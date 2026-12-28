@@ -1,10 +1,10 @@
 import {CLASSES,equipment,classId} from './classes.js?v=18';
-import {Field} from './world.js?v=25';
-import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=25';
-import {opponentInView} from './presentation.js?v=25';
-import {FieldSound} from './ambience.js?v=25';
+import {Field} from './world.js?v=27';
+import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=27';
+import {opponentInView} from './presentation.js?v=27';
+import {FieldSound} from './ambience.js?v=27';
 import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=17';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=25';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=27';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -65,6 +65,15 @@ import {bureauMusic} from './bureau.js?v=26';
 const score=bureauMusic(()=>mode!=='menu');
 function audioStart(){try{if(!sound)sound=new (window.AudioContext||window.webkitAudioContext)({latencyHint:"interactive"});if(!ambience)ambience=new FieldSound(sound);if(sound.state==='suspended')sound.resume()}catch{}}
 let shotBuffer=null;
+function shotBody(w){
+ if(!sound||sound.state!=='running')return;
+ const t=sound.currentTime,osc=sound.createOscillator(),g=sound.createGain();
+ osc.frequency.setValueAtTime(w.kind==='compact'?195:158,t);
+ osc.frequency.exponentialRampToValueAtTime(54,t+.13);
+ g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.23*w.recoil,t+.006);
+ g.gain.exponentialRampToValueAtTime(.001,t+.22);
+ osc.connect(g).connect(sound.destination);osc.start(t);osc.stop(t+.23);
+}
 function soundShot(volume=.12){if(!sound||sound.state!=='running')return;try{if(!shotBuffer){let d=.40,b=sound.createBuffer(1,Math.round(sound.sampleRate*d),sound.sampleRate),arr=b.getChannelData(0),rumble=0;for(let i=0;i<arr.length;i++){let t=i/sound.sampleRate,n=Math.random()*2-1;rumble=.94*rumble+.06*n;arr[i]=(n*.72*Math.exp(-t*38)+rumble*1.25*Math.exp(-t*10))*.82;}shotBuffer=b;}let src=sound.createBufferSource(),filter=sound.createBiquadFilter(),gain=sound.createGain();src.buffer=shotBuffer;filter.type='lowpass';filter.frequency.value=2800;gain.gain.value=volume;src.connect(filter);filter.connect(gain);gain.connect(sound.destination);src.start();ambience?.cue('thump',volume*.32,0,.81)}catch{}}
 let impactBuffer=null;
 function impactSound(volume=.07){
@@ -167,7 +176,7 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state
  Object.assign(viewPlayer,p,{x:snap?p.x:x,z:snap?p.z:z,input,vx:mode==='online'&&!snap&&p.alive?vx:p.vx,vz:mode==='online'&&!snap&&p.alive?vz:p.vz,y:!snap&&p.alive&&(mode==='practice'||jumpToken>=(p.jumpToken||0))?y:p.y,vy:mode==='online'&&!snap&&p.alive&&jumpToken>=(p.jumpToken||0)?vy:p.vy,jumpToken:Math.max(jumpToken||0,p.jumpToken||0)})
  }
  for(let id of players.keys())if(!incoming.has(id))field.remove(id);
- for(let e of s.events||[]){if(e.type==='shot'){field.tracer(e);if(e.id===selfId){const w=equipment(incoming.get(e.id));if(!ambience?.recording('shot',.95,0,0,w.kind==='compact'?1.25:w.kind==='bolt'?.92:1))soundShot(.36);lastCombat=performance.now();field.recoil=.021;if(!touch)canvas.style.cursor='none'}else{let d=Math.hypot(e.from[0]-viewPlayer.x,e.from[2]-viewPlayer.z);if(d<55){const pan=(Math.cos(yaw)*(e.from[0]-viewPlayer.x)-Math.sin(yaw)*(e.from[2]-viewPlayer.z))/16,vol=.65*Math.pow(1-d/55,1.7);const w=equipment(incoming.get(e.id));if(!ambience?.recording('shot',vol,pan,0,w.kind==='compact'?1.25:w.kind==='bolt'?.92:1))soundShot(vol*.55)}}}
+ for(let e of s.events||[]){if(e.type==='shot'){field.tracer(e);if(e.id===selfId){const w=equipment(incoming.get(e.id));shotBody(w);if(!ambience?.recording('shot',.95,0,0,w.kind==='compact'?1.08:w.kind==='bolt'?.81:.89))soundShot(.36);lastCombat=performance.now();field.recoil=Math.min(.075,(field.recoil||0)*.45+.051*w.recoil);field.kickAge=0;if(!touch)canvas.style.cursor='none'}else{let d=Math.hypot(e.from[0]-viewPlayer.x,e.from[2]-viewPlayer.z);if(d<55){const pan=(Math.cos(yaw)*(e.from[0]-viewPlayer.x)-Math.sin(yaw)*(e.from[2]-viewPlayer.z))/16,vol=.65*Math.pow(1-d/55,1.7);const w=equipment(incoming.get(e.id));if(!ambience?.recording('shot',vol,pan,0,w.kind==='compact'?1.08:w.kind==='bolt'?.81:.89))soundShot(vol*.55)}}}
  else if(e.type==='throw'){field.throwGesture(e);if(e.id===selfId)ambience?.cue('gear',.32,0,1.1)}
  else if(e.type==='blast'){field.blast(e);const d=Math.hypot(e.x-viewPlayer.x,e.z-viewPlayer.z);if(d<58){const vol=Math.max(.05,1-d/58);if(!ambience?.recording('shot',vol*.8,0,0,.64))soundShot(vol*.28);ambience?.cue('thump',vol*.8,0,.66);if(d<14)field.recoil=.045*(1-d/14);}}
  else if(e.type==='hit'){const victim=incoming.get(e.id)||players.get(e.id);field.hit(e,incoming.get(e.by)||players.get(e.by),victim);if(victim){const d=Math.hypot(victim.x-viewPlayer.x,victim.z-viewPlayer.z);if(!ambience?.cue('thump',.31*Math.max(0,1-d/24),0,.84))impactSound(.15*Math.max(0,1-d/24))}if(e.by===selfId){$('hitmarker').dataset.region=e.region||'chest';$('hitmarker').style.opacity=1;setTimeout(()=>$('hitmarker').style.opacity=0,100);clickSound()}if(e.id===selfId){$('damage').style.opacity=.65;setTimeout(()=>$('damage').style.opacity=0,160)}}
@@ -216,7 +225,7 @@ function currentInput(p){let x=stickX+(keys.has('KeyD')||keys.has('ArrowRight')?
  if(analog){const ratio=Math.min(1,speed/(autoRun?max:base));x*=ratio;z*=ratio}
  let a=slot==='rifle'&&(trigger||aim)?field.aim(p,yaw,pitch):{yaw,pitch}; // camera-center aim; the server owns all damage and wall tests.
  // Align shooting to the shoulder camera. Movement is still directed by the camera heading.
- return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&!trigger&&!fire&&(autoRun||sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim,slot,throwing:!paused&&slot==='grenade'&&fire,throwToken:throwSeq,fire:trigger,fireToken:fireSeq,reload:!paused&&slot==='rifle'&&reload,jump:paused?0:jumpSeq}}
+ return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&!trigger&&!fire&&(autoRun||sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim:aim&&!(equipment(p).scope&&p.reloadUntil),slot,throwing:!paused&&slot==='grenade'&&fire,throwToken:throwSeq,fire:trigger,fireToken:fireSeq,reload:!paused&&slot==='rifle'&&reload,jump:paused?0:jumpSeq}}
 let previousFrame=0,nextFrame=0,slowFrames=0,qualityAt=0
 function loop(){
  const now=performance.now()
@@ -250,7 +259,7 @@ if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=n
  const error=Math.hypot(correctionX,correctionZ),slack=Math.hypot(p.vx||0,p.vz||0)>.12?.38:.025
  if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;
  if(!blocked(p.x+correctionX*k,p.z))p.x+=correctionX*k;if(!blocked(p.x,p.z+correctionZ*k))p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.fire!==loop.trigger||input.fireToken!==loop.fireToken||input.jump!==loop.jump||input.throwToken!==loop.throwToken||input.slot!==loop.slot||input.throwing!==loop.throwing)&&socket?.readyState===WebSocket.OPEN){loop.trigger=input.fire;loop.fireToken=input.fireToken;loop.jump=input.jump;loop.throwToken=input.throwToken;loop.slot=input.slot;loop.throwing=input.throwing;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
- field.view({...viewPlayer,slot},yaw,pitch,aim,dt); }else{field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
+ field.view({...viewPlayer,slot},yaw,pitch,aim&&!(equipment(p).scope&&p.reloadUntil),dt); }else{field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
  // A local animation cue, evaluated at 10 Hz to avoid additional per-frame work.
  // It neither moves the camera nor changes the actual aim/fire inputs.
  if(!p.alive||paused){awareness=false;awarenessAt=0}
@@ -262,7 +271,7 @@ if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=n
  field.pose(visual,dt+(ch?.pending||0),false);if(ch)ch.pending=0
  }else field.pose(visual,dt,q.id===selfId);if(!paused)ambience?.actor(visual,field.characters.get(q.id),p,yaw)}
  ambience?.weather(p,paused);if(frame%60===0)ambience?.prune(players);
- field.stepRags(dt);field.stepEffects(dt);field.stepThrowables(dt);$('coverstate').hidden=!(p.coverNearby||p.coverLeanActive||(crouch&&p.coverDepth>.08));$('coverstate').textContent=aim?'COVER · LEAN':'COVER · AIM';$('throwcharge').firstElementChild.style.width=(slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1)*100:0)+'%';const scoped=slot==='rifle'&&equipment(p).scope&&aim&&p.alive&&!paused;
+ field.stepRags(dt);field.stepEffects(dt);field.stepThrowables(dt);$('coverstate').hidden=!(p.coverNearby||p.coverLeanActive||(crouch&&p.coverDepth>.08));$('coverstate').textContent=aim?'COVER · LEAN':'COVER · AIM';$('throwcharge').firstElementChild.style.width=(slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1)*100:0)+'%';const scoped=slot==='rifle'&&equipment(p).scope&&!p.reloadUntil&&aim&&p.alive&&!paused;
  $('scope').hidden=!scoped;const own=field.characters.get(selfId);if(own)own.root.setEnabled(!scoped);$('crosshair').style.opacity=p.alive&&!paused?(aim?'1':'.45'):'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (clamp(gameSpread(p,aim)/.014,.43,2.5)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
  }
  field.stepWeather?.(now/1000,viewPlayer);field.scene.render();frame++;

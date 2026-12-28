@@ -1,9 +1,9 @@
 import {faceGeometry,facePixels,shoulderSide} from './human-art.js?v=20';
 import {equipment} from './classes.js?v=18';
 import {avatarProfile} from './cover-pose.js?v=25';
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=25';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=27';
 import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=17';
-import {blendPose,spring,twoBoneMid} from './presentation.js?v=25';
+import {blendPose,spring,twoBoneMid} from './presentation.js?v=27';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
 import {crouchGait} from './crouch-gait.js?v=14';
@@ -649,11 +649,11 @@ export class Field {
   const gun=c.gun,armSwing=(armAngles[1]-armAngles[0])*.5;
   const carryLag=springTo('lowCarry',lowRun*armSwing,19,.76);
   const propPos=spine.add(rotate(V(.19*(1-.65*Math.abs(sideLean))+.10*carry+.024*armSwing*carry,.457-.28*carry-.19*loading.lower+.009*breath-.04*brake,.12-.075*carry+.045*carryLag*carry),upperQ));
-  propPos.z-=.125*recoil;propPos.y+=.04*cycleMotion;propPos.y+=.095*cover-.035*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
+  propPos.z-=.16*recoil;propPos.y+=.04*cycleMotion;propPos.y+=.095*cover-.035*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
   const propTilt=springTo('propTilt',-q.pitch*c.weight+.38*carry+.60*loading.lower+.035*armSwing*carry+.08*brake);
   const propYaw=springTo('propYaw',-.10-.78*carry-.34*loading.turn+.075*armSwing*carry+body.yaw*.33);
   const propRoll=springTo('propRoll',-.24*carry+.065*armSwing*carry+ .26*loading.turn+body.roll*.55);
-  const ordinaryPropPitch=propTilt-.25*recoil+bodyPitch*carry*.45+.06*localHitZ*flinch;
+  const ordinaryPropPitch=propTilt-.31*recoil+bodyPitch*carry*.45+.06*localHitZ*flinch;
   // Keep the decorative carried prop clear of the floor in the lowered pose.
   const tuckedPropPitch=.055+.04*loading.lower-.10*recoil;
   gun.rotation.set(ordinaryPropPitch+(tuckedPropPitch-ordinaryPropPitch)*cover,propYaw+.065*flinch*localHitX,propRoll+.12*flinch*localHitX-.22*sideLean);
@@ -787,7 +787,7 @@ export class Field {
   }
   this.ragdolls=this.ragdolls.filter(r=>{if(r.age<15)return true;this.disposeRag(r);return false});
  }
- tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62;const motion=actor.motion??(actor.motion={});const shock=motion.shock??(motion.shock={x:0,v:0});shock.v=Math.min(25,shock.v+19*actor.w.recoil);shock.x=Math.min(1.25,shock.x+.52*actor.w.recoil)};let a=V(...e.from),b=V(...e.to);this.lastVisualShot.set(e.id,b.clone());
+ tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62;const motion=actor.motion??(actor.motion={});const shock=motion.shock??(motion.shock={x:0,v:0});shock.v=Math.min(25,shock.v+23*actor.w.recoil);shock.x=Math.min(1.25,shock.x+.68*actor.w.recoil)};let a=V(...e.from),b=V(...e.to);this.lastVisualShot.set(e.id,b.clone());
  if(actor){
   const muzzle=B.Vector3.TransformCoordinates(V(0,.052,actor.front),actor.gun.computeWorldMatrix(true))
   if(!this.m.flash){const m=this.mat('flash','#ffd597');m.emissiveColor=C('#ffcd80');m.disableLighting=true}
@@ -814,7 +814,10 @@ export class Field {
  stepEffects(dt){this.updateImpactBatch(dt);this.effects=this.effects.filter(e=>{e.life-=dt;if(e.life>0){if(e.kind==='smoke'){e.mesh.position.x+=e.dx*dt*.65;e.mesh.position.z+=e.dz*dt*.65;e.mesh.position.y+=dt*.74;e.mesh.scaling.addInPlace(V(dt*.9,dt*.75,dt*.9));}else if(e.kind==='burst')e.mesh.scaling.scaleInPlace(1+dt*7);return true;}e.mesh.dispose();return false})}
  view(p,yaw,pitch,aim,dt){this.zoom=(this.zoom||0)+(Number(aim)-(this.zoom||0))*(1-Math.exp(-dt*15))
  this.eye=(this.eye??1.68)+((p.crouch?1.19-.10*clamp(p.coverDepth||0,0,1)+.49*clamp(p.coverRise||0,0,1)+.09*clamp((Math.hypot(p.vx||0,p.vz||0)-2.05)/(CROUCH_RUN_SPEED-2.05),0,1):1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
- this.recoil=(this.recoil||0)*Math.exp(-dt*10);pitch+=this.recoil
+ this.kickAge=(this.kickAge??1)+dt;
+ const kick=(this.recoil||0)*Math.exp(-this.kickAge*10);
+ pitch+=kick*Math.cos(this.kickAge*13);yaw+=kick*.16*Math.sin(this.kickAge*22);
+ if(this.kickAge>.32)this.recoil=0;
  this.jumpEye=(this.jumpEye||0)+((p.y||0)-(this.jumpEye||0))*(1-Math.exp(-dt*23));
  let height=this.eye+this.jumpEye,dist=3.82-1.64*this.zoom,side=shoulderSide(.74-.25*this.zoom,clamp(p.coverLean||0,-1,1));
  const scoped=p.slot!=='grenade'&&equipment(p).scope&&aim&&p.alive;this.scopeTime=(this.scopeTime||0)+dt;const sway=scoped?(.0015+.001*Math.min(2,Math.hypot(p.vx||0,p.vz||0)))*(p.crouch?.64:1):0;this.swayYaw=Math.sin(this.scopeTime*1.7)*sway;this.swayPitch=Math.cos(this.scopeTime*1.3)*sway;
@@ -826,7 +829,7 @@ export class Field {
  this.camera.position.copyFrom(target);this.camera.setTarget(target.add(dir.scale(30)));this.scopeZoom=(this.scopeZoom||0)+(Number(scoped)-(this.scopeZoom||0))*(1-Math.exp(-dt*17));
  if(this.scopeZoom>.001){this.camera.position.copyFrom(B.Vector3.Lerp(this.camera.position,V(p.x+ap.headX,ap.eyeHeight,p.z+ap.headZ),this.scopeZoom));this.camera.setTarget(this.camera.position.add(dir.scale(30)));}
  this.camera.fov+=( (.83-.23*this.zoom-.37*this.scopeZoom)-this.camera.fov)*Math.min(1,dt*28);return {pivot,dir,camera:target}}
- aim(p,yaw,pitch){if(p.slot!=='grenade'&&equipment(p).scope&&p.aim){yaw+=this.swayYaw||0;pitch+=this.swayPitch||0}let dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));let c=this.camera.position;let t=42;
+ aim(p,yaw,pitch){if(p.slot!=='grenade'&&equipment(p).scope&&!p.reloadUntil&&p.aim){yaw+=this.swayYaw||0;pitch+=this.swayPitch||0}let dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));let c=this.camera.position;let t=42;
  for(let w of WALLS){let d=rayBox(c.x,c.y,c.z,dir.x,dir.y,dir.z,w);if(d>0.05)t=Math.min(t,d)}
  if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),ap=avatarProfile({...p,yaw}),origin=V(p.x+ap.actionX,ap.actionHeight,p.z+ap.actionZ),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}
  menu(t){let a=.55+t*.014;let target=V(0,1,-1);this.camera.position.set(Math.sin(a)*38,10.5,Math.cos(a)*-41);this.camera.setTarget(target);this.camera.fov=.84}

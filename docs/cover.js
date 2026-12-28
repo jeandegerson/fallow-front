@@ -5,10 +5,10 @@ export function makeShelters(nav,walls){
  const result=[];
  for(let i=0;i<walls.length;i++){
   const o=walls[i];if(o.h<.75)continue;
-  const pad=.84;
+  const pad=.66;
   for(let side=0;side<4;side++){
    const horizontal=side<2,width=horizontal?o.w:o.d,sign=side%2?1:-1;
-   const offsets=width>4?[-width*.28,0,width*.28]:[0];
+   const offsets=o.h>=1.5&&width>1?[-width/2+.17,width/2-.17]:width>4?[-width*.28,0,width*.28]:[0];
    for(const along of offsets){
     const p=horizontal?{x:o.x+along,z:o.z+sign*(o.d/2+pad)}:{x:o.x+sign*(o.w/2+pad),z:o.z+along};
     if(nav.clear(p,p,.58)&&!result.some(q=>dist(p,q)<.7))result.push({...p,id:result.length,object:i});
