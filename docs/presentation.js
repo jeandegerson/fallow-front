@@ -1,6 +1,6 @@
 // Presentation only: this never feeds the simulation, cursor, input, or hit logic.
-import {rayBox} from './sim.js?v=16';
-import {avatarProfile} from './cover-pose.js?v=16';
+import {rayBox} from './sim.js?v=17';
+import {avatarProfile} from './cover-pose.js?v=17';
 export function opponentInView(observer, eye, yaw, pitch, players, walls, wasReady=false){
  const dx=Math.sin(yaw)*Math.cos(pitch),dy=Math.sin(pitch),dz=Math.cos(yaw)*Math.cos(pitch);
  const slope=Math.tan((wasReady?12:8)*Math.PI/180);
@@ -8,8 +8,8 @@ export function opponentInView(observer, eye, yaw, pitch, players, walls, wasRea
   if(!q.alive||q.id===observer.id||q.team===observer.team)continue;
   const x=q.x-eye.x,z=q.z-eye.z;
   if(x*x+z*z>55*55)continue;
-  const d=avatarProfile(q).depth;
-  for(const y of [(q.crouch?.73:1.12)-.33*d+(q.y||0),(q.crouch?1.08:1.62)-.56*d+(q.y||0)]){
+  const profile=avatarProfile(q);
+  for(const y of [profile.torso,profile.head]){
    const h=y-eye.y,t=x*dx+h*dy+z*dz;
    if(t<.4)continue;
    const radial=Math.sqrt(Math.max(0,x*x+h*h+z*z-t*t));

@@ -1,4 +1,4 @@
-import {avatarProfile} from './cover-pose.js?v=16';
+import {avatarProfile} from './cover-pose.js?v=17';
 // Fictional NPC behaviour for this particular game map.
 // All movement is passed through the same player input and collision code.
 import {NavGrid} from './nav.js?v=11';
@@ -14,7 +14,7 @@ export class BotBrains{
   const d=dist(p,q);if(d>36||d<.1)return false;
   // Proximity and line-of-sight are based on the map and rendered avatars.
   if(d>7&&Math.abs(diff(Math.atan2(q.x-p.x,q.z-p.z),p.yaw))>1.85)return false;
-  const oy=avatarProfile(p).eyeHeight,ty=(q.y||0)+(q.crouch?.92:1.32)-.33*avatarProfile(q).depth,dy=ty-oy,len=Math.hypot(d,dy);
+  const oy=avatarProfile(p).eyeHeight,ty=avatarProfile(q).torso,dy=ty-oy,len=Math.hypot(d,dy);
   return !this.walls.some(o=>this.rayBox(p.x,oy,p.z,(q.x-p.x)/len,dy/len,(q.z-p.z)/len,o)<len-.15);
  }
  state(p,clock){
@@ -93,9 +93,9 @@ export class BotBrains{
    s.goal=friend?{x:friend.x,z:friend.z}:this.patrolGoal(p,s);
   }else if(s.mode==='regroup'&&clock<s.lockUntil){/* finish this short movement instead of changing direction every tick */}
   else if(e){
-   const d=dist(p,e);
-   s.mode=d<15?'engage':'approach';
-   s.goal=d<15?null:{x:e.x,z:e.z};
+   const d=dist(p,e),range=p.classId==='sniper'?25:p.classId==='assault'?10:15;
+   s.mode=d<range?'engage':'approach';
+   s.goal=d<range?null:{x:e.x,z:e.z};
   }else if(s.memory&&dist(p,s.memory)>1.6){s.mode='investigate';s.goal={x:s.memory.x,z:s.memory.z}}
   else{
    s.mode='explore';s.memory=null;

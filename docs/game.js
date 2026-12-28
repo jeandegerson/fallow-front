@@ -1,14 +1,15 @@
-import {Field} from './world.js?v=16';
-import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=16';
-import {opponentInView} from './presentation.js?v=16';
-import {FieldSound} from './ambience.js?v=16';
-import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=12';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=16';
+import {CLASSES,equipment,classId} from './classes.js?v=17';
+import {Field} from './world.js?v=17';
+import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=17';
+import {opponentInView} from './presentation.js?v=17';
+import {FieldSound} from './ambience.js?v=17';
+import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=17';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=17';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
 let field=null, mode='menu',socket=null,local=null,selfId=null,state=null,players=new Map(),viewPlayer=null,paused=false,scoreOpen=false,yaw=0,pitch=-.12,fire=false,aim=false,crouch=false,sprint=false,reload=false,moveX=0,moveZ=0,frame=0,lastSent=0,simAccum=0,lastUpdate=0,wasAlive=false,roomCode='',toastTimer,dragLook=null,connected=false;
-let awareness=false,awarenessAt=0;let correctionX=0,correctionZ=0,prevX=0,prevZ=0,prevY=0,jumpSeq=0;let sound=null,ambience=null, lastCombat=0, bootTime=performance.now()/1000, menuName='Rifleman', lastPointerLock=0;
+let awareness=false,awarenessAt=0;let correctionX=0,correctionZ=0,prevX=0,prevZ=0,prevY=0,jumpSeq=0,fireSeq=0;let sound=null,ambience=null, lastCombat=0, bootTime=performance.now()/1000, menuName='Rifleman', lastPointerLock=0;
 $('room').value=(query.get('room')||'').replace(/[^a-zA-Z0-9]/g,'').slice(0,8).toUpperCase();
 try{$('callsign').value=localStorage.getItem('fallow-callsign')||''}catch{}
 const status=(s,error=false)=>{$('status').textContent=s;$('status').classList.toggle('error',error)};
@@ -30,19 +31,19 @@ function clickSound(){if(!sound||sound.state!=='running')return;let o=sound.crea
 function saveName(){menuName=roomName();try{localStorage.setItem('fallow-callsign',menuName)}catch{}}
 function resetInput(){touchStick=false;touchPointer=null;pendingTouchPointer=null;awareness=false;awarenessAt=0;keys.clear();stick=lookId=fireId=null;dragLook=null;pace=targetPace=0;tapUntil=0;stickX=stickZ=lookX=lookY=0;fire=false;aim=false;crouch=false;moveX=moveZ=0;sprint=false;reload=false;document.querySelectorAll('.touchbuttons button').forEach(b=>b.classList.remove('active'))}
 function pointer(){if(touch||document.pointerLockElement===canvas)return;try{let q=canvas.requestPointerLock?.();q?.catch?.(()=>{})}catch{}}
-function enter(kind,id,code,snap){jumpSeq=0;mode=kind;document.body.classList.remove('menu-mode');selfId=id;roomCode=code;connected=kind==='online';state=null;players.clear();field.reset();paused=false;scoreOpen=false;wasAlive=false;viewPlayer=null;pitch=-.12;resetInput();crouch=false;
- $('lobby').hidden=true;$('hud').hidden=false;$('scoreboard').hidden=true;$('pausemenu').hidden=true;$('invite').hidden=kind!=='online';$('roomtag').textContent=kind==='online'?'ROOM '+code:'PRACTICE';$('copy').hidden=kind!=='online';$('feed').replaceChildren();$('announcement').hidden=true;audioStart();ambience?.start();applyState(snap,true);previousFrame=performance.now();nextFrame=0;field.engine.runRenderLoop(loop);if(!touch){toast('Click the battlefield to capture the mouse. ESC to pause.')}else toast('Drag farther on the left to jog or run. Swipe on the right to look.');}
+function enter(kind,id,code,snap){jumpSeq=0;fireSeq=0;mode=kind;document.body.classList.remove('menu-mode');selfId=id;roomCode=code;connected=kind==='online';state=null;players.clear();field.reset();paused=false;scoreOpen=false;wasAlive=false;viewPlayer=null;pitch=-.12;resetInput();crouch=false;
+ $('lobby').hidden=true;$('classmenu').hidden=true;disposeClassPreview();$('hud').hidden=false;$('scoreboard').hidden=true;$('pausemenu').hidden=true;$('invite').hidden=kind!=='online';$('roomtag').textContent=kind==='online'?'ROOM '+code:'PRACTICE';$('copy').hidden=kind!=='online';$('feed').replaceChildren();$('announcement').hidden=true;audioStart();ambience?.start();applyState(snap,true);previousFrame=performance.now();nextFrame=0;field.engine.runRenderLoop(loop);if(!touch){toast('Click the battlefield to capture the mouse. ESC to pause.')}else toast('Drag farther on the left to jog or run. Swipe on the right to look.');}
 function ensureField(){if(field)return true;try{field=new Field(canvas);return true}catch(e){console.error(e);status(e.message+' Try a WebGL-capable browser.',true);return false}}
-function practice(){saveName();audioStart();if(socket){socket.onclose=null;socket.close();socket=null}$('join').disabled=$('create').disabled=false;if(!ensureField())return;local=new Match('PRACTICE');let p=local.add('you',menuName,false,0);const bots=['Miller','Rowan','Hale','Bauer','Voss','Keller','Falk'];for(let i=0;i<bots.length;i++)local.add('bot'+i,bots[i],true,i<3?0:1);enter('practice','you','PRACTICE',local.snapshot())}
+function practice(){saveName();audioStart();if(socket){socket.onclose=null;socket.close();socket=null}$('join').disabled=$('create').disabled=false;if(!ensureField())return;local=new Match('PRACTICE');let p=local.add('you',menuName,false,selectedTeam,selectedClass);const bots=['Miller','Rowan','Hale','Bauer','Voss','Keller','Falk'];for(let i=0;i<bots.length;i++)local.add('bot'+i,bots[i],true,i<3?selectedTeam:1-selectedTeam);enter('practice','you','PRACTICE',local.snapshot())}
 function endpoint(){if(SERVER_URL)return SERVER_URL;return location.hostname==='localhost'||location.hostname==='127.0.0.1'? (location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/play':null}
 function join(code){saveName();audioStart();code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<4||code.length>8){status('Enter a room code of 4–8 letters or numbers.',true);return}let end=endpoint();if(!end){status('The multiplayer server is not configured yet. Solo practice is ready.',true);return}if(!ensureField())return;
  if(socket){socket.onclose=null;socket.close()}status('Connecting to the front… free servers may need a moment.');$('join').disabled=$('create').disabled=true;
  let ws;try{ws=new WebSocket(end)}catch{status('Server address is unavailable.',true);$('join').disabled=$('create').disabled=false;return}socket=ws;
  let timeout=setTimeout(()=>{if(mode==='menu'&&socket===ws){status('Server did not respond. Try again in a moment.',true);ws.close()}},95000);
- ws.onopen=()=>{ws.send(JSON.stringify({type:'join',room:code,name:menuName}))};ws.onmessage=ev=>{let msg;try{msg=JSON.parse(ev.data)}catch{return}if(msg.type==='joined'){clearTimeout(timeout);$('join').disabled=$('create').disabled=false;enter('online',msg.id,msg.room,msg.state);toast('Room '+msg.room+' — invite friends with the INVITE button.')}else if(msg.type==='state'&&mode==='online')applyState(msg);else if(msg.type==='error'){clearTimeout(timeout);status(msg.message,true);ws.close()}};
+ ws.onopen=()=>{ws.send(JSON.stringify({type:'join',room:code,name:menuName,team:selectedTeam,classId:selectedClass}))};ws.onmessage=ev=>{let msg;try{msg=JSON.parse(ev.data)}catch{return}if(msg.type==='joined'){clearTimeout(timeout);$('join').disabled=$('create').disabled=false;enter('online',msg.id,msg.room,msg.state);toast('Room '+msg.room+' · '+(msg.team?'German / Ember':'American / Able')+(msg.team!==selectedTeam?' (balanced teams)':'') )}else if(msg.type==='state'&&mode==='online')applyState(msg);else if(msg.type==='error'){clearTimeout(timeout);status(msg.message,true);ws.close()}};
  ws.onclose=()=>{clearTimeout(timeout);if(socket!==ws)return;$('join').disabled=$('create').disabled=false;if(mode==='online'){returnMenu('Connection ended. Rejoin with the same room code.',true)}else status('Could not connect. Check the server and try again.',true)};ws.onerror=()=>{if(mode==='menu')status('Connection unavailable; retry once the server is awake.',true)}
 }
-function returnMenu(message='Ready — choose practice or a private room.',error=false){if(socket){socket.onclose=null;socket.close();socket=null}mode='menu';document.body.classList.add('menu-mode');field?.engine.stopRenderLoop(loop);ambience?.stop();connected=false;local=null;selfId=null;paused=false;state=null;players.clear();viewPlayer=null;field?.reset();resetInput();if(document.pointerLockElement)document.exitPointerLock();$('hud').hidden=true;$('lobby').hidden=false;$('join').disabled=$('create').disabled=false;status(message,error);$('room').value=roomCode!=='PRACTICE'?roomCode:$('room').value}
+function returnMenu(message='Ready — choose practice or a private room.',error=false){if(socket){socket.onclose=null;socket.close();socket=null}mode='menu';document.body.classList.add('menu-mode');field?.engine.stopRenderLoop(loop);ambience?.stop();connected=false;local=null;selfId=null;paused=false;state=null;players.clear();viewPlayer=null;field?.reset();$('scope').hidden=true;$('classmenu').hidden=true;disposeClassPreview();resetInput();if(document.pointerLockElement)document.exitPointerLock();$('hud').hidden=true;$('lobby').hidden=false;$('join').disabled=$('create').disabled=false;status(message,error);$('room').value=roomCode!=='PRACTICE'?roomCode:$('room').value}
 function formatTime(t){t=Math.max(0,Math.ceil(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
 function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state=s;lastUpdate=performance.now();let incoming=new Map(s.players.map(p=>[p.id,p]));let p=incoming.get(selfId);if(!p)return;
  if(first||p.alive&&!wasAlive||!viewPlayer){correctionX=correctionZ=simAccum=0;prevX=p.x;prevZ=p.z;prevY=p.y||0;yaw=p.yaw;pitch=-.12;viewPlayer={...p,input:{}};crouch=false}
@@ -54,14 +55,14 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state
  Object.assign(viewPlayer,p,{x:snap?p.x:x,z:snap?p.z:z,input,vx:mode==='online'&&!snap&&p.alive?vx:p.vx,vz:mode==='online'&&!snap&&p.alive?vz:p.vz,y:!snap&&p.alive&&(mode==='practice'||jumpToken>=(p.jumpToken||0))?y:p.y,vy:mode==='online'&&!snap&&p.alive&&jumpToken>=(p.jumpToken||0)?vy:p.vy,jumpToken:Math.max(jumpToken||0,p.jumpToken||0)})
  }
  for(let id of players.keys())if(!incoming.has(id))field.remove(id);
- for(let e of s.events||[]){if(e.type==='shot'){field.tracer(e);if(e.id===selfId){if(!ambience?.recording('shot',.95))soundShot(.36);lastCombat=performance.now();field.recoil=.021;if(!touch)canvas.style.cursor='none'}else{let d=Math.hypot(e.from[0]-viewPlayer.x,e.from[2]-viewPlayer.z);if(d<55){const pan=(Math.cos(yaw)*(e.from[0]-viewPlayer.x)-Math.sin(yaw)*(e.from[2]-viewPlayer.z))/16,vol=.65*Math.pow(1-d/55,1.7);if(!ambience?.recording('shot',vol,pan))soundShot(vol*.55)}}}
+ for(let e of s.events||[]){if(e.type==='shot'){field.tracer(e);if(e.id===selfId){const w=equipment(incoming.get(e.id));if(!ambience?.recording('shot',.95,0,0,w.kind==='compact'?1.25:w.kind==='bolt'?.92:1))soundShot(.36);lastCombat=performance.now();field.recoil=.021;if(!touch)canvas.style.cursor='none'}else{let d=Math.hypot(e.from[0]-viewPlayer.x,e.from[2]-viewPlayer.z);if(d<55){const pan=(Math.cos(yaw)*(e.from[0]-viewPlayer.x)-Math.sin(yaw)*(e.from[2]-viewPlayer.z))/16,vol=.65*Math.pow(1-d/55,1.7);const w=equipment(incoming.get(e.id));if(!ambience?.recording('shot',vol,pan,0,w.kind==='compact'?1.25:w.kind==='bolt'?.92:1))soundShot(vol*.55)}}}
  else if(e.type==='hit'){const victim=incoming.get(e.id)||players.get(e.id);field.hit(e,incoming.get(e.by)||players.get(e.by),victim);if(victim){const d=Math.hypot(victim.x-viewPlayer.x,victim.z-viewPlayer.z);if(!ambience?.cue('thump',.31*Math.max(0,1-d/24),0,.84))impactSound(.15*Math.max(0,1-d/24))}if(e.by===selfId){$('hitmarker').dataset.region=e.region||'chest';$('hitmarker').style.opacity=1;setTimeout(()=>$('hitmarker').style.opacity=0,100);clickSound()}if(e.id===selfId){$('damage').style.opacity=.65;setTimeout(()=>$('damage').style.opacity=0,160)}}
  else if(e.type==='down'){let target=incoming.get(e.id)||players.get(e.id),killer=incoming.get(e.by)||players.get(e.by);field.ragdoll(e,target?.team||0);feed(killer?.name||'Soldier',target?.name||'Soldier');}
  else if(e.type==='reload'){/* recorded Foley is synchronized by the actor animation */}
  else if(e.type==='reset'){field.reset();$('feed').replaceChildren();wasAlive=false}
  }
  wasAlive=p.alive;players=incoming;
- $('score0').textContent=s.score[0];$('score1').textContent=s.score[1];$('clock').textContent=formatTime(s.round);$('teamname').textContent=p.team?'EMBER':'ABLE';$('playername').textContent=p.name.toUpperCase();$('health').textContent=p.hp;$('healthfill').style.width=p.hp+'%';$('ammo').textContent=String(p.ammo).padStart(2,'0');$('reserve').textContent=p.reserve;$('hint').textContent=p.reloadUntil?'RELOADING…':p.ammo===0?'OUT OF AMMO · R RELOAD':crouch?'CROUCHED · C STAND':'R RELOAD · C CROUCH';
+ $('score0').textContent=s.score[0];$('score1').textContent=s.score[1];$('clock').textContent=formatTime(s.round);$('teamname').textContent=p.team?'EMBER':'ABLE';$('playername').textContent=p.name.toUpperCase()+' · '+classId(p.classId).toUpperCase();$('weaponname').textContent=equipment(p).name.toUpperCase();$('health').textContent=p.hp;$('healthfill').style.width=p.hp+'%';$('ammo').textContent=String(p.ammo).padStart(2,'0');$('reserve').textContent=p.reserve;$('hint').textContent=p.reloadUntil?'RELOADING…':p.ammo===0?'OUT OF AMMO · R RELOAD':crouch?'CROUCHED · C STAND':'R RELOAD · C CROUCH';
  if(s.over){$('announcement').hidden=false;$('announceTitle').textContent=s.score[0]===s.score[1]?'DRAW':(s.score[p.team]>s.score[1-p.team]?'VICTORY':'DEFEAT');$('announceSub').textContent='Next round in a moment.'}else if(!p.alive){$('announcement').hidden=false;$('announceTitle').textContent='DOWN';$('announceSub').textContent='Reinforcements in '+Math.max(1,Math.ceil(p.respawnAt-s.clock))+'s'}else $('announcement').hidden=true;
  if(scoreOpen)drawScores();drawMap(p);
 }
@@ -82,7 +83,7 @@ function currentInput(p){let x=stickX+(keys.has('KeyD')||keys.has('ArrowRight')?
  if(analog){const ratio=Math.min(1,speed/(autoRun?max:base));x*=ratio;z*=ratio}
  let a=trigger||aim?field.aim(p,yaw,pitch):{yaw,pitch}; // camera-center aim; the server owns all damage and wall tests.
  // Align shooting to the shoulder camera. Movement is still directed by the camera heading.
- return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&!trigger&&(autoRun||sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim,fire:trigger,reload:!paused&&reload,jump:paused?0:jumpSeq}}
+ return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&!trigger&&(autoRun||sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim,fire:trigger,fireToken:fireSeq,reload:!paused&&reload,jump:paused?0:jumpSeq}}
 let previousFrame=0,nextFrame=0,slowFrames=0,qualityAt=0
 function loop(){
  const now=performance.now()
@@ -112,10 +113,10 @@ function loop(){
  if(p.alive){let input=currentInput(p);if(input.fire&&p.ammo&&!p.reloadUntil){const rig=field.characters.get(selfId);if(rig)rig.ready=Math.max(rig.ready||0,.4)}if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;prevY=actor.y||0;local.tick(1/30);simAccum-=1/30}
  const actor=local.players.get(selfId),alpha=simAccum*30;
  p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;p.vx=actor.vx;p.vz=actor.vz;p.y=prevY+((actor.y||0)-prevY)*alpha;p.vy=actor.vy;p.jumpToken=actor.jumpToken;p.coverDepth=actor.coverDepth;p.coverId=actor.coverId;p.coverNX=actor.coverNX;p.coverNZ=actor.coverNZ;
-if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&(actor.reloadUntil||actor.ammo===8||actor.reserve===0))reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)
+if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&(actor.reloadUntil||actor.ammo===equipment(actor).capacity||actor.reserve===0))reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)
  const error=Math.hypot(correctionX,correctionZ),slack=Math.hypot(p.vx||0,p.vz||0)>.12?.38:.025
  if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;
- if(!blocked(p.x+correctionX*k,p.z))p.x+=correctionX*k;if(!blocked(p.x,p.z+correctionZ*k))p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.fire!==loop.trigger||input.jump!==loop.jump)&&socket?.readyState===WebSocket.OPEN){loop.trigger=input.fire;loop.jump=input.jump;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
+ if(!blocked(p.x+correctionX*k,p.z))p.x+=correctionX*k;if(!blocked(p.x,p.z+correctionZ*k))p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.fire!==loop.trigger||input.fireToken!==loop.fireToken||input.jump!==loop.jump)&&socket?.readyState===WebSocket.OPEN){loop.trigger=input.fire;loop.fireToken=input.fireToken;loop.jump=input.jump;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
  field.view(viewPlayer,yaw,pitch,aim,dt); }else{field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
  // A local animation cue, evaluated at 10 Hz to avoid additional per-frame work.
  // It neither moves the camera nor changes the actual aim/fire inputs.
@@ -128,17 +129,37 @@ if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=n
  field.pose(visual,dt+(ch?.pending||0),false);if(ch)ch.pending=0
  }else field.pose(visual,dt,q.id===selfId);if(!paused)ambience?.actor(visual,field.characters.get(q.id),p,yaw)}
  ambience?.weather(p,paused);if(frame%60===0)ambience?.prune(players);
- field.stepRags(dt);field.stepEffects(dt);$('crosshair').style.opacity=p.alive&&!paused?(aim?'1':'.45'):'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (clamp(gameSpread(p,aim)/.014,.43,2.5)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
+ field.stepRags(dt);field.stepEffects(dt);const scoped=equipment(p).scope&&aim&&p.alive&&!paused;
+ $('scope').hidden=!scoped;const own=field.characters.get(selfId);if(own)own.root.setEnabled(!scoped);$('crosshair').style.opacity=p.alive&&!paused?(aim?'1':'.45'):'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (clamp(gameSpread(p,aim)/.014,.43,2.5)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
  }
  field.stepWeather?.(now/1000,viewPlayer);field.scene.render();frame++;
 }
-$('practice').onclick=practice;$('join').onclick=()=>join($('room').value);$('create').onclick=()=>{$('room').value=randomCode();join($('room').value)};$('room').addEventListener('keydown',e=>{if(e.key==='Enter')join($('room').value)});$('pause').onclick=pauseGame;$('resume').onclick=resume;$('leave').onclick=()=>returnMenu();
+let selectedClass='rifleman',selectedTeam=0,pendingDeploy=null,preview=null;
+function disposeClassPreview(){if(preview){preview.dispose();preview=null}}
+function drawClassSelection(){
+ for(let i=0;i<2;i++)$('faction'+i).setAttribute('aria-pressed',String(selectedTeam===i));
+ $('classchoices').replaceChildren();
+ for(const c of CLASSES){const b=document.createElement('button');b.type='button';b.dataset.role=c.id;b.setAttribute('aria-pressed',String(selectedClass===c.id));
+ const name=document.createElement('strong'),weapon=document.createElement('small'),desc=document.createElement('span');
+ name.textContent=c.name;weapon.textContent=equipment({team:selectedTeam,classId:c.id}).name;desc.className='class-desc';desc.textContent=c.description;b.append(name,weapon,desc);
+ b.onclick=()=>{selectedClass=c.id;for(const q of $('classchoices').children)q.setAttribute('aria-pressed',String(q.dataset.role===selectedClass))};$('classchoices').append(b)}
+ disposeClassPreview();try{preview=Field.classPreview($('classpreview'),selectedTeam,CLASSES.map(c=>c.id));$('classstatus').textContent=''}catch(e){console.error(e);$('classstatus').textContent='Model preview is unavailable on this browser.'}
+}
+function chooseClass(fn){pendingDeploy=fn;selectedClass='rifleman';selectedTeam=0;$('lobby').hidden=true;$('classmenu').hidden=false;drawClassSelection()}
+$('faction0').onclick=()=>{if(selectedTeam!==0){selectedTeam=0;drawClassSelection()}};
+$('faction1').onclick=()=>{if(selectedTeam!==1){selectedTeam=1;drawClassSelection()}};
+$('classback').onclick=()=>{pendingDeploy=null;disposeClassPreview();$('classmenu').hidden=true;$('lobby').hidden=false};
+$('deploy').onclick=()=>{const fn=pendingDeploy;pendingDeploy=null;disposeClassPreview();$('classmenu').hidden=true;$('lobby').hidden=false;fn?.()};
+$('practice').onclick=()=>chooseClass(practice);
+$('join').onclick=()=>chooseClass(()=>join($('room').value));
+$('create').onclick=()=>chooseClass(()=>{$('room').value=randomCode();join($('room').value)});
+$('room').addEventListener('keydown',e=>{if(e.key==='Enter')chooseClass(()=>join($('room').value))});$('pause').onclick=pauseGame;$('resume').onclick=resume;$('leave').onclick=()=>returnMenu();
 async function invite(){let url=new URL(location.href);url.search='';url.searchParams.set('room',roomCode);try{await navigator.clipboard.writeText(url.href);toast('Invitation copied: '+roomCode)}catch{toast('Room code: '+roomCode+' — share this code with friends.')}}$('invite').onclick=invite;$('copy').onclick=invite;
 window.addEventListener('keydown',e=>{if(mode==='menu')return;if(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;
  if(e.code==='Space')requestJump();if(e.code==='KeyC'&&!(viewPlayer?.y>0))crouch=!crouch;if(e.code==='KeyR')reload=true;if(e.code==='Tab')toggleScores(true);if(e.code==='Escape'){if(!paused)pauseGame();else resume()}});
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')toggleScores(false)});
 window.addEventListener('blur',resetInput);document.addEventListener('visibilitychange',()=>{if(document.hidden)ambience?.stop();else if(mode!=='menu')ambience?.start();resetInput();previousFrame=performance.now();nextFrame=0});
-canvas.addEventListener('mousedown',e=>{if(mode==='menu'||paused||touch)return;audioStart();if(document.pointerLockElement!==canvas){pointer();dragLook={x:e.clientX,y:e.clientY}}if(e.button===0){fire=true;tapUntil=performance.now()+260};if(e.button===2)aim=true});
+canvas.addEventListener('mousedown',e=>{if(mode==='menu'||paused||touch)return;audioStart();if(document.pointerLockElement!==canvas){pointer();dragLook={x:e.clientX,y:e.clientY}}if(e.button===0){fireSeq++;fire=true;tapUntil=performance.now()+260};if(e.button===2)aim=true});
 window.addEventListener('mouseup',e=>{if(touch)return;if(e.button===0)fire=false;if(e.button===2)aim=false;dragLook=null});
 window.addEventListener('mousemove',e=>{if(touch)return;if(document.pointerLockElement===canvas){if(performance.now()-lastPointerLock>180)aimDelta(e.movementX,e.movementY)}else if(dragLook){aimDelta(e.clientX-dragLook.x,e.clientY-dragLook.y);dragLook={x:e.clientX,y:e.clientY}}});
 window.addEventListener('contextmenu',e=>{if(mode!=='menu')e.preventDefault()});
@@ -183,7 +204,7 @@ look.addEventListener('pointermove',e=>{if(lookId!==e.pointerId)return;aimDelta(
 function lookEnd(e){if(e.pointerId===lookId)lookId=null}
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])look.addEventListener(ev,lookEnd);
 const fireButton=$('fire');let fx=0,fy=0;
-fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(fireId!==null||paused||mode==='menu')return;fireId=e.pointerId;fx=e.clientX;fy=e.clientY;fireButton.setPointerCapture(fireId);fire=true;tapUntil=performance.now()+260;fireButton.classList.add('active');audioStart()});
+fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(fireId!==null||paused||mode==='menu')return;fireId=e.pointerId;fx=e.clientX;fy=e.clientY;fireButton.setPointerCapture(fireId);fireSeq++;fire=true;tapUntil=performance.now()+260;fireButton.classList.add('active');audioStart()});
 fireButton.addEventListener('pointermove',e=>{if(fireId!==e.pointerId)return;if(lookId===null)aimDelta(e.clientX-fx,e.clientY-fy);fx=e.clientX;fy=e.clientY});
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])fireButton.addEventListener(ev,e=>{if(e.pointerId!==fireId)return;fireId=null;fire=false;fireButton.classList.remove('active');if(ev==='pointercancel')tapUntil=0});
 function action(id,fn){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();if(paused||mode==='menu')return;fn()});b.addEventListener('click',e=>{if(e.detail===0&&!paused&&mode!=='menu')fn()})}

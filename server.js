@@ -8,7 +8,7 @@ const rooms=new Map(),clients=new Map(),root=resolve('docs'),MAX_ROOMS=16,MAX_PL
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.mp3':'audio/mpeg','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{
  let path;try{path=new URL(req.url,'http://localhost').pathname}catch{res.writeHead(400).end();return}
- if(path==='/health'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,rooms:rooms.size,players:clients.size,build:16}));return}
+ if(path==='/health'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,rooms:rooms.size,players:clients.size,build:17}));return}
  const name=path==='/'?'index.html':path.slice(1);
  if(!/^[a-zA-Z0-9_.-]+$/.test(name)){res.writeHead(404).end();return}
  try{let b=await readFile(resolve(root,name));res.writeHead(200,{'Content-Type':types[extname(name)]||'application/octet-stream','X-Content-Type-Options':'nosniff'}).end(b)}catch{res.writeHead(404).end('Not found')}
@@ -30,7 +30,8 @@ wss.on('connection',ws=>{
   let room=rooms.get(code);if(!room){if(rooms.size>=MAX_ROOMS){send(ws,{type:'error',message:'Server is full.'});return}room=new Match(code);rooms.set(code,room)}
   if(room.players.size>=MAX_PLAYERS){send(ws,{type:'error',message:'This room is full.'});return}
   let name=String(m.name||'Rifleman').replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,20)||'Rifleman';
-  let p=room.add(c.id,name);c.room=room;c.last=now;
+  let team=m.team===0||m.team===1?m.team:null;const counts=[0,0];for(const q of room.players.values())counts[q.team]++;if(team!==null&&counts[team]>counts[1-team])team=1-team;
+  let p=room.add(c.id,name,false,team,m.classId);c.room=room;c.last=now;
   send(ws,{type:'joined',id:c.id,room:code,team:p.team,state:room.snapshot(false)});
  }else if(m.type==='input'&&c.room){c.room.input(c.id,m.input);c.last=now}else if(m.type==='leave'){leave(ws)}
  });

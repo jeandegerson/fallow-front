@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#242820"><link rel="manifest" href="manifest.webmanifest?v=15"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Rifleman at the Front — 1944</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body class="menu-mode">
 <canvas id="world" aria-label="Rifleman at the Front 3D battlefield"></canvas>
@@ -24,16 +24,24 @@
       <div id="status" role="status">Preparing menu…</div>
     </div>
   </div>
-  <footer class="menu-footer"><span>Field Build 16</span><a href="audio-credits.md" target="_blank" rel="noopener">Sound credits</a></footer>
+  <footer class="menu-footer"><span>Field Build 17</span><a href="audio-credits.md" target="_blank" rel="noopener">Sound credits</a></footer>
 </main>
+<section id="classmenu" hidden aria-label="Select infantry class">
+ <header><span>FIELD DEPLOYMENT</span><h2>Choose your infantryman</h2></header>
+ <div class="factionrow" role="group" aria-label="Faction"><button id="faction0" aria-pressed="true">American · Able</button><button id="faction1" aria-pressed="false">German · Ember</button></div>
+ <canvas id="classpreview" width="840" height="350" aria-label="Three in-game infantry models"></canvas>
+ <div id="classchoices" role="group" aria-label="Infantry class"></div>
+ <div class="deployment"><button id="classback">Back</button><button id="deploy">Deploy</button></div>
+ <span id="classstatus" role="status"></span>
+</section>
 <div id="hud" hidden>
  <div class="topbar"><div class="team blue"><b id="score0">0</b><span>ABLE</span></div><div class="time"><span id="roomtag">PRACTICE</span><b id="clock">08:00</b><span>FIRST TO 25</span></div><div class="team red"><b id="score1">0</b><span>EMBER</span></div></div>
  <div class="topright"><button id="invite" hidden>INVITE +</button><button id="pause">II</button></div>
- <div id="feed"></div><div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+ <div id="feed"></div><div id="scope" hidden aria-hidden="true"><div class="scope-ring"><i></i><b></b></div></div><div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
  <div id="hitmarker">×</div><div id="damage"></div>
  <div class="bottomleft"><div class="identity"><span id="teamname">ABLE</span> / <span id="playername">RIFLEMAN</span></div><div class="healthbar"><i id="healthfill"></i></div><span class="hp" id="health">100</span></div>
  <div id="minimap"><canvas id="map" width="154" height="154"></canvas><span>N</span></div>
- <div class="bottomright"><div class="weapon">SERVICE RIFLE</div><div class="ammoline"><b id="ammo">08</b><span> / <span id="reserve">48</span></span></div><div class="hint" id="hint">R RELOAD · C CROUCH</div></div>
+ <div class="bottomright"><div class="weapon" id="weaponname">SERVICE RIFLE</div><div class="ammoline"><b id="ammo">08</b><span> / <span id="reserve">48</span></span></div><div class="hint" id="hint">R RELOAD · C CROUCH</div></div>
  <div id="touchui"><div id="joystick"><i></i></div><div id="lookpad"></div><div class="touchbuttons"><button id="aim">AIM</button><button id="fire">FIRE</button><button id="reload">R</button><button id="jump">JUMP</button><button id="crouch">CROUCH</button></div></div>
  <div id="announcement" hidden><div id="announceTitle">DOWN</div><small id="announceSub">Reinforcements arriving…</small></div>
  <div id="scoreboard" hidden><div class="scorecard"><h2>FIELD REPORT</h2><div id="scores"></div></div></div>
@@ -42,6 +50,6 @@
 </div>
 <button id="wide">Full screen</button><div id="rotate">Turn your device sideways to play</div><button id="tip" hidden>For full screen, open this page in Safari, tap Share → Add to Home Screen, then launch Rifleman at the Front from its icon. Tap to dismiss.</button><noscript>This game requires JavaScript and WebGL.</noscript>
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
-<script type="module" src="game.js?v=16"></script>
+<script type="module" src="game.js?v=17"></script>
 </body>
 </html>

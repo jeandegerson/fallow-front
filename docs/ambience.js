@@ -1,4 +1,5 @@
-import {HOUSES} from './sim.js?v=16';
+import {equipment} from './classes.js?v=17';
+import {HOUSES} from './sim.js?v=17';
 const files={outside:'outside-rain.mp3',inside:'inside-rain.mp3',gravel:'foot-gravel.mp3',leaves:'foot-leaves.mp3',stone:'foot-stone.mp3',gear:'gear-clack.mp3',thump:'body-thump.mp3',shot:'shot-recorded.mp3',reload:'reload-recorded.mp3'};
 const slots={gravel:6,leaves:7,stone:2,gear:6,thump:2};
 export function shelterAt(x,z){return HOUSES.some(h=>!h[4]&&Math.abs(x-h[0])<h[2]/2&&Math.abs(z-h[1])<h[3]/2)}
@@ -27,13 +28,13 @@ export class FieldSound{
    const count=slots[key]||1,offset=Math.floor(Math.random()*count)*.48;src.start(0,Math.min(offset,Math.max(0,b.duration-.1)),Math.min(.455,b.duration-offset));this.played++;return true;
   }catch{return false}
  }
- recording(key,volume=1,pan=0,offset=0){
+ recording(key,volume=1,pan=0,offset=0,rate=1){
   if(!this.active||this.ctx.state!=='running'||!this.buffers[key]||volume<=.005)return false;
   // The recording has 405 ms of quiet lead-in before its audible transient.
   // Cue it 4 ms before the attack rather than delaying the in-game sound.
   if(key==='shot')offset=Math.max(offset,.401);
   const b=this.buffers[key];if(offset>=b.duration)return true;
-  try{const src=this.ctx.createBufferSource(),gain=this.ctx.createGain();src.buffer=b;gain.gain.value=volume;
+  try{const src=this.ctx.createBufferSource(),gain=this.ctx.createGain();src.buffer=b;if(src.playbackRate)src.playbackRate.value=rate;gain.gain.value=volume;
    src.connect(gain);if(this.ctx.createStereoPanner){const p=this.ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,pan));gain.connect(p).connect(this.master)}else gain.connect(this.master);
    src.start(0,Math.max(0,offset));this.played++;this.recorded[key]++;return true;
   }catch{return false}
@@ -48,10 +49,11 @@ export class FieldSound{
   }
   if(old.air&&!(q.y>.035)&&dist<20)this.cue(stepSurface(q.x,q.z),.48*Math.max(0,1-dist/21),pan,.85);
   old.air=q.y>.035;old.step=step;
-  const progress=rig.reloadProgress??0;
+  const w=equipment(q),progress=rig.reloadProgress??0;
+  if(q.cycleUntil&&q.cycleUntil!==old.cycle&&dist<17){old.cycle=q.cycleUntil;this.cue('gear',.44*Math.max(0,1-dist/18),pan,.85)}
   if(q.reloadUntil&&q.reloadUntil!==old.reload){old.reload=q.reloadUntil;old.progress=0;old.recording=false}
   if(q.reloadUntil&&dist<17){
-   if(!old.recording&&progress<.91)old.recording=this.recording('reload',.82*Math.max(0,1-dist/18),pan,Math.max(0,progress*2.05-.05));
+   if(!old.recording&&progress<.91)old.recording=this.recording('reload',.82*Math.max(0,1-dist/18),pan,Math.max(0,progress*2.05-.05),2.05/w.reload);
    if(!old.recording)for(const t of [.19,.44,.78])if(old.progress<t&&progress>=t)this.cue('gear',.58*Math.max(0,1-dist/18),pan,.95);
    old.progress=progress;
   }else if(!q.reloadUntil){old.reload=0;old.progress=0;old.recording=false}

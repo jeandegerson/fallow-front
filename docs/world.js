@@ -1,7 +1,8 @@
-import {avatarProfile} from './cover-pose.js?v=16';
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=16';
-import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=12';
-import {blendPose,spring,twoBoneMid} from './presentation.js?v=16';
+import {equipment} from './classes.js?v=17';
+import {avatarProfile} from './cover-pose.js?v=17';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=17';
+import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=17';
+import {blendPose,spring,twoBoneMid} from './presentation.js?v=17';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
 import {crouchGait} from './crouch-gait.js?v=14';
@@ -34,6 +35,19 @@ export class Field {
   sky.material=material;material.backFaceCulling=false;this.makeRain();
   if(mobile){this.shadow.getShadowMap().refreshRate=0;this.scene.skipPointerMovePicking=true}
   this.ready=true;window.addEventListener('resize',()=>this.engine.resize());}
+ static classPreview(canvas,team,roles){
+  const f=Object.create(Field.prototype);f.mobile=true;f.engine=new B.Engine(canvas,true,{preserveDrawingBuffer:true,stencil:false},false);
+  f.scene=new B.Scene(f.engine);f.scene.clearColor=new B.Color4(.24,.27,.21,1);f.scene.ambientColor=C('#b1ae9b');
+  f.characters=new Map();f.m={};const previousSeed=seed;try{f.makeMaterials()}finally{seed=previousSeed}
+  const light=new B.HemisphericLight('preview light',V(.4,1,.6),f.scene);light.intensity=1.28;light.groundColor=C('#66665b');
+  const camera=new B.FreeCamera('preview',V(0,.88,5),f.scene);camera.setTarget(V(0,.88,0));camera.mode=B.Camera.ORTHOGRAPHIC_CAMERA;
+  // A still preview uses the actual living game meshes, without constructing the map.
+  for(let i=0;i<roles.length;i++){const q={id:'preview'+i,team,classId:roles[i],x:(1-i)*1.72,z:0,y:0,yaw:1.12,pitch:0,alive:true,aim:true,moving:false};for(let n=0;n<5;n++)f.pose(q,.10,true);}
+  let disposed=false;
+  const draw=()=>{if(disposed)return;f.engine.resize();const aspect=f.engine.getRenderWidth()/f.engine.getRenderHeight(),half=Math.max(.98,2.58/aspect);camera.orthoTop=half;camera.orthoBottom=-half;camera.orthoLeft=-half*aspect;camera.orthoRight=half*aspect;for(let i=0;i<roles.length;i++)f.characters.get('preview'+i).root.position.x=(1-i)*2*half*aspect/3;f.scene.render()};
+  f.scene.executeWhenReady(draw);const onResize=()=>draw();window.addEventListener('resize',onResize);
+  return {dispose(){disposed=true;window.removeEventListener('resize',onResize);f.scene.dispose();f.engine.dispose()}};
+ }
  reduceCost(){
   const level=this.engine.getHardwareScalingLevel()
   const cap=Math.max(1.28,Math.sqrt(innerWidth*innerHeight/195000))
@@ -263,7 +277,8 @@ export class Field {
    mesh.updateVerticesData(B.VertexBuffer.PositionKind,data,false);
   };
  }
- soldier(id,team){
+ soldier(id,team,classId){
+  const w=equipment({team,classId});
   const root=new B.TransformNode('infantry',this.scene),coat=team?'red':'blue',leg=coat+'Leg',hat='helm'+team
   const node=(parent,x,y,z)=>{let a=new B.TransformNode('joint',this.scene);a.parent=parent;a.position.set(x,y,z);return a}
   const box=(parent,x,y,z,w,h,d,m)=>{let a=this.box('kit',x,y,z,w,h,d,m,false);a.parent=parent;return a}
@@ -295,6 +310,9 @@ export class Field {
    box(body,side*.172,.049,.132,.034,.41,.025,'strap').rotation.z=side*.12
    box(body,side*.119,.095,.158,.116,.1,.019,'flap')
   }
+  if(w.kind==='compact'){for(const side of [-1,1])for(let k=0;k<3;k++)box(body,side*(.085+k*.047),-.14,.163,.039,.22,.056,'canvas');}
+  if(w.scope){box(body,.10,.025,.17,.11,.135,.06,'canvas');tube(body,-.23,-.075,-.21,.30,.075,.075,'canvas');}
+  if(team){tube(body,-.175,-.06,-.29,.31,.084,.084,'metal');box(body,0,-.13,.157,.08,.058,.027,'metal');}
   for(const y of [.092,.213])box(body,0,y,-.306,.265,.007,.009,'strap')
   box(body,0,.111,-.315,.025,.19,.013,'strap')
   box(body,0,.10,-.322,.039,.029,.009,'metal')
@@ -318,20 +336,46 @@ export class Field {
    box(head,side*.044,.004,.108,.052,.014,.013,'darkwood')
   }
   box(head,0,-.026,.119,.031,.061,.035,'skin')
-  form(head,hat,[[.008,.115,.141],[.021,.143,.166],[.036,.144,.166],[.055,.136,.153],[.107,.128,.146],[.153,.105,.119],[.183,.066,.078],[.194,0,0]],14)
+  form(head,hat,team?[[ -.025,.135,.151],[.002,.151,.166],[.038,.144,.165],[.071,.134,.150],[.131,.117,.134],[.162,.092,.105],[.19,.036,.04],[.194,0,0]]:[[.008,.115,.141],[.021,.143,.166],[.036,.144,.166],[.055,.136,.153],[.107,.128,.146],[.153,.105,.119],[.183,.066,.078],[.194,0,0]],14)
   form(head,'strap',[[.041,.14,.163],[.046,.139,.161]],14)
   box(head,.046,.093,-.144,.020,.020,.005,'canvas').rotation.z=.785
   box(head,0,-.1,.092,.07,.008,.012,'darkwood')
   for(const side of [-1,1])box(head,side*.045,-.013,.109,.023,.008,.008,'boot')
   // Tapered low-poly wooden prop, with a dark finish instead of square blocks.
   // Purely visual geometry; no change to the game's simulation.
+  // Original stylised props using the familiar silhouettes of the period.
   const stock=node(gun,0,0,0);stock.rotation.x=Math.PI/2;
-  form(stock,'rifle',[[-.235,.040,.064,.018],[-.216,.043,.066,.018],[-.12,.031,.047,.012],[-.018,.023,.031,.004],[.075,.027,.038,0],[.18,.032,.044,0],[.38,.030,.038,-.005],[.55,.024,.028,-.009],[.64,.020,.020,-.014]],8);
-  form(stock,'metal',[[-.24,.041,.064,.018],[-.23,.042,.065,.018]],8);
-  const barrel=tube(stock,0,.715,-.027,.555,.023,.027,'metal',8);
-  form(stock,'metal',[[.06,.029,.029,-.020],[.19,.029,.030,-.020],[.22,.026,.026,-.020]],8);
-  box(gun,0,.047,.29,.024,.018,.57,'metal');
-  box(gun,0,-.04,.14,.034,.052,.074,'metal');
+  let front=1.03,grip=.40,action=null;
+  if(w.kind==='compact'){
+   front=w.id==='mp40'?.60:.70;grip=.28;
+   if(w.id==='thompson'){
+    form(stock,'rifle',[[-.25,.041,.061],[-.14,.041,.060],[-.03,.027,.033],[.02,.023,.028]],8);
+    box(gun,0,-.025,.32,.069,.085,.19,'rifle');
+   }else{
+    for(const x of [-.037,.037])box(gun,x,.025,-.125,.018,.021,.29,'metal');
+    box(gun,0,.025,-.267,.09,.067,.026,'metal');
+   }
+   box(gun,0,.025,.15,.065,.08,.37,'metal');
+   box(gun,0,-.07,.085,.048,.13,.06,w.id==='thompson'?'rifle':'metal').rotation.x=-.25;
+   box(gun,0,-.12,.23,.048,.23,.072,'metal').rotation.x=.05;
+   tube(stock,0,front-.11,-.027,.22,.024,.03,'metal');
+  }else{
+   form(stock,'rifle',[[-.235,.040,.064,.018],[-.216,.043,.066,.018],[-.12,.031,.047,.012],[-.018,.023,.031,.004],[.075,.027,.038,0],[.18,.032,.044,0],[.38,.030,.038,-.005],[.55,.024,.028,-.009],[.64,.020,.020,-.014]],8);
+   form(stock,'metal',[[-.24,.041,.064,.018],[-.23,.042,.065,.018]],8);
+   tube(stock,0,.715,-.027,.555,.023,.027,'metal',8);
+   form(stock,'metal',[[.06,.029,.029,-.020],[.19,.029,.030,-.020],[.22,.026,.026,-.020]],8);
+   box(gun,0,.047,.29,.024,.018,.57,'metal');
+   if(w.kind==='bolt'){
+    box(gun,.031,.032,.17,.046,.027,.11,'metal');
+    box(gun,0,.043,.50,.055,.028,.12,'darkwood');
+   }else box(gun,0,-.04,.14,.034,.052,.074,'metal');
+   if(w.scope){
+    tube(stock,0,.20,-.098,.34,.044,.044,'metal',8);
+    tube(stock,0,.035,-.098,.077,.068,.068,'metal',8);
+    tube(stock,0,.365,-.098,.075,.067,.067,'metal',8);
+    box(gun,0,.068,.16,.043,.066,.12,'metal');
+   }
+  }
   head.scaling.set(.92,.97,.92);
   const links=[],boots=[],garments=[],hands=[]
   for(const i of [3,6,9,12]){
@@ -368,7 +412,7 @@ export class Field {
    const disk=B.MeshBuilder.CreateDisc('contact',{radius:.38,tessellation:10,sideOrientation:B.Mesh.DOUBLESIDE},this.scene)
    disk.parent=root;disk.position.y=.049;disk.rotation.x=Math.PI/2;disk.scaling.y=1.36;disk.material=this.m.contact;disk.isPickable=false
   }
-  const ch={root,body,head,gun,boots,hands,garments,links,team,phase:0,pace:0,duck:0,kick:0,weight:0,load:0}
+  const ch={root,body,head,gun,boots,hands,garments,links,team,w,front,grip,phase:0,pace:0,duck:0,kick:0,weight:0,load:0}
   this.characters.set(id,ch);return ch
  }
  skin(ch,j){
@@ -389,7 +433,7 @@ export class Field {
  pose(q,dt,local=false){
   if(!q.alive)return;
   dt=clamp(dt,.001,.16);
-  const c=this.characters.get(q.id)||this.soldier(q.id,q.team),root=c.root;
+  const c=this.characters.get(q.id)||this.soldier(q.id,q.team,q.classId),root=c.root;
   const blend=s=>1-Math.exp(-s*dt),f=local?1:blend(16);
   if(!c.init||Math.hypot(q.x-root.position.x,q.z-root.position.z)>3){
    root.position.set(q.x,q.y||0,q.z);root.rotation.y=q.yaw;c.init=true;c.j=null;c.motion={};c.gait={phase:0,stride:0};c.speed=0;c.pace=0;c.travelYaw=q.yaw;c.lastVX=0;c.lastVZ=0;
@@ -404,7 +448,7 @@ export class Field {
   if(stop.peak>5.1&&rawSpeed<5.2&&priorSpeed>rawSpeed+.15&&!stop.latch){stop.x=Math.min(1,stop.x+.49);stop.v=Math.min(15,stop.v+10);stop.latch=true}
   if(rawSpeed>5.5&&q.moving!==false)stop.latch=false;
   [stop.x,stop.v]=spring(stop.x,stop.v,0,dt,14,.53);const brake=clamp(stop.x,-.19,1);
-  c.duck=blendPose(c.duck,Number(!!q.crouch),dt,11,8);
+  c.duck=blendPose(c.duck,Number(!!q.crouch)*(1-clamp(q.coverRise||0,0,1)),dt,11,8);
   c.ready=Math.max(0,(c.ready||0)-dt);
   // Only explicit actions interrupt this visual locomotion silhouette.
   // Automatic readiness remains available as the character slows down.
@@ -413,9 +457,11 @@ export class Field {
   c.load=blendPose(c.load,Number(!!q.reloadUntil),dt,12,9);
   if(q.reloadUntil){
    if(c.reloadToken!==q.reloadUntil){c.reloadToken=q.reloadUntil;c.reloadProgress=0}
-   c.reloadProgress=Number.isFinite(q.visualClock)?clamp(1-(q.reloadUntil-q.visualClock)/RELOAD_SECONDS,0,1):clamp(c.reloadProgress+dt/RELOAD_SECONDS,0,1);
+   c.reloadProgress=Number.isFinite(q.visualClock)?clamp(1-(q.reloadUntil-q.visualClock)/c.w.reload,0,1):clamp(c.reloadProgress+dt/c.w.reload,0,1);
   }else{c.reloadToken=0;c.reloadProgress=0}
-  const loading=q.reloadUntil?reloadPose(c.reloadProgress):{lower:0,free:0,turn:0,inspect:0};
+  const cycle=q.cycleUntil&&q.visualClock<q.cycleUntil?Math.max(0,1-(q.cycleUntil-q.visualClock)/c.w.interval):0;
+  const loading=q.reloadUntil?reloadPose(c.reloadProgress,c.w.kind):{lower:0,free:0,turn:0,inspect:0};
+  const cycleMotion=cycle?Math.sin(Math.PI*cycle)**2:0;
 
   if(dist>.001&&speed>.10)c.travelYaw=Math.atan2(dx,dz);
   // When relaxed, turn the character toward travel, like The Coming World.
@@ -528,7 +574,7 @@ export class Field {
   const gun=c.gun,armSwing=(armAngles[1]-armAngles[0])*.5;
   const carryLag=springTo('lowCarry',lowRun*armSwing,19,.76);
   const propPos=pelvis.add(rotate(V(.19+.10*carry+.024*armSwing*carry,.48-.28*carry-.19*loading.lower+.009*breath-.04*brake,.12-.075*carry+.045*carryLag*carry),bodyQ));
-  propPos.z-=.125*recoil;propPos.y+=.095*cover-.035*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
+  propPos.z-=.125*recoil;propPos.y+=.04*cycleMotion;propPos.y+=.095*cover-.035*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
   const propTilt=springTo('propTilt',-q.pitch*c.weight+.38*carry+.60*loading.lower+.035*armSwing*carry+.08*brake);
   const propYaw=springTo('propYaw',-.10-.78*carry-.34*loading.turn+.075*armSwing*carry+body.yaw*.33);
   const propRoll=springTo('propRoll',-.24*carry+.065*armSwing*carry+ .26*loading.turn+body.roll*.55);
@@ -538,18 +584,19 @@ export class Field {
   gun.rotation.set(ordinaryPropPitch+(tuckedPropPitch-ordinaryPropPitch)*cover,propYaw+.065*flinch*localHitX,propRoll+.12*flinch*localHitX);
   const propRotation=B.Matrix.RotationYawPitchRoll(gun.rotation.y,gun.rotation.x,gun.rotation.z);
   const shoulders=[-1,1].map(sign=>pelvis.add(rotate(V(sign*.207,.456,0),bodyQ)));
-  const grips=[-1,1].map((sign,i)=>B.Vector3.TransformCoordinates(V(sign*.035,-.028,i?.115:.40),propRotation));
+  const grips=[-1,1].map((sign,i)=>B.Vector3.TransformCoordinates(V(sign*.035,-.028,i?.115:c.grip),propRotation));
 
   // Keep both hands attached within their own anatomical reach. The entire
   // decorative prop moves by the minimum correction, never the gameplay aim.
   for(let pass=0;pass<4;pass++)for(let i=0;i<2;i++){
-   if(i===0&&loading.free>.5)continue;
+   if(i===0&&loading.free>.5||i===1&&cycleMotion>.4)continue;
    const diff=gun.position.add(grips[i]).subtract(shoulders[i]),len=diff.length();
    if(len>.602)gun.position.subtractInPlace(diff.scale((len-.602)/len));
   }
   for(let i=0;i<2;i++){
    const sign=i?1:-1,b=3+i*3;
    j[b]=shoulders[i];j[b+2]=gun.position.add(grips[i]);
+   if(i===1&&cycleMotion>0)j[b+2]=B.Vector3.Lerp(j[b+2],gun.position.add(B.Vector3.TransformCoordinates(V(.08,.09,.19),propRotation)),cycleMotion);
    if(i===0&&loading.free>0){
     const pocket=pelvis.add(rotate(V(-.19,.035,.10+.08*loading.inspect),bodyQ));
     j[b+2]=B.Vector3.Lerp(j[b+2],pocket,loading.free);
@@ -653,28 +700,31 @@ export class Field {
   }
   this.ragdolls=this.ragdolls.filter(r=>{if(r.age<15)return true;this.disposeRag(r);return false});
  }
- tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62;const motion=actor.motion??(actor.motion={});const shock=motion.shock??(motion.shock={x:0,v:0});shock.v=Math.min(25,shock.v+19);shock.x=Math.min(1.25,shock.x+.52)};let a=V(...e.from),b=V(...e.to);this.lastVisualShot.set(e.id,b.clone());
+ tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62;const motion=actor.motion??(actor.motion={});const shock=motion.shock??(motion.shock={x:0,v:0});shock.v=Math.min(25,shock.v+19*actor.w.recoil);shock.x=Math.min(1.25,shock.x+.52*actor.w.recoil)};let a=V(...e.from),b=V(...e.to);this.lastVisualShot.set(e.id,b.clone());
  if(actor){
-  const muzzle=B.Vector3.TransformCoordinates(V(0,.052,1.03),actor.gun.computeWorldMatrix(true))
+  const muzzle=B.Vector3.TransformCoordinates(V(0,.052,actor.front),actor.gun.computeWorldMatrix(true))
   if(!this.m.flash){const m=this.mat('flash','#ffd597');m.emissiveColor=C('#ffcd80');m.disableLighting=true}
   const flash=this.ball('muzzle',muzzle.x,muzzle.y,muzzle.z,.103,.092,.133,'flash',false)
   this.effects.push({mesh:flash,life:.065});a=muzzle
  }let d=b.subtract(a).normalize();let line=B.MeshBuilder.CreateLines('tracer',{points:[a,b]},this.scene);line.color=C('#e8ca77');line.alpha=.38;line.isPickable=false;this.effects.push({mesh:line,life:.067});if(b.y<.12||WALLS.some(o=>Math.abs(b.x-o.x)<o.w/2+.08&&Math.abs(b.z-o.z)<o.d/2+.08&&b.y<o.h+.08))this.impactParticles.burst('dust',b,-d.x,-d.z,this.mobile?4:7);}
  stepEffects(dt){this.updateImpactBatch(dt);this.effects=this.effects.filter(e=>{e.life-=dt;if(e.life>0)return true;e.mesh.dispose();return false})}
  view(p,yaw,pitch,aim,dt){this.zoom=(this.zoom||0)+(Number(aim)-(this.zoom||0))*(1-Math.exp(-dt*15))
- this.eye=(this.eye??1.68)+((p.crouch?1.19-.10*clamp(p.coverDepth||0,0,1)+.09*clamp((Math.hypot(p.vx||0,p.vz||0)-2.05)/(CROUCH_RUN_SPEED-2.05),0,1):1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
+ this.eye=(this.eye??1.68)+((p.crouch?1.19-.10*clamp(p.coverDepth||0,0,1)+.49*clamp(p.coverRise||0,0,1)+.09*clamp((Math.hypot(p.vx||0,p.vz||0)-2.05)/(CROUCH_RUN_SPEED-2.05),0,1):1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
  this.recoil=(this.recoil||0)*Math.exp(-dt*10);pitch+=this.recoil
  this.jumpEye=(this.jumpEye||0)+((p.y||0)-(this.jumpEye||0))*(1-Math.exp(-dt*23));
  let height=this.eye+this.jumpEye,dist=3.82-1.64*this.zoom,side=.74-.25*this.zoom;
- let pivot=V(p.x,height,p.z),dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
+ const scoped=equipment(p).scope&&aim&&p.alive;this.scopeTime=(this.scopeTime||0)+dt;const sway=scoped?(.0015+.001*Math.min(2,Math.hypot(p.vx||0,p.vz||0)))*(p.crouch?.64:1):0;this.swayYaw=Math.sin(this.scopeTime*1.7)*sway;this.swayPitch=Math.cos(this.scopeTime*1.3)*sway;
+ let pivot=V(p.x,height,p.z),dir=V(Math.sin(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch),Math.sin(pitch+this.swayPitch),Math.cos(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
  let target=pivot.subtract(dir.scale(dist)).add(right.scale(side)).add(V(0,.21-.15*this.zoom,0));
  target.y=Math.max(.32,target.y);let v=target.subtract(pivot),length=v.length(),n=v.normalize(),max=length;for(let w of WALLS)max=Math.min(max,rayBox(pivot.x,pivot.y,pivot.z,n.x,n.y,n.z,w));const limit=Math.max(.28,max-.18);
  this.boom=Math.min(limit,(this.boom??limit)+dt*7);
  target=pivot.add(n.scale(this.boom));
- this.camera.position.copyFrom(target);this.camera.setTarget(target.add(dir.scale(30)));this.camera.fov+=( (.83-.23*this.zoom)-this.camera.fov)*Math.min(1,dt*28);return {pivot,dir,camera:target}}
- aim(p,yaw,pitch){let dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));let c=this.camera.position;let t=42;
+ this.camera.position.copyFrom(target);this.camera.setTarget(target.add(dir.scale(30)));this.scopeZoom=(this.scopeZoom||0)+(Number(scoped)-(this.scopeZoom||0))*(1-Math.exp(-dt*17));
+ if(this.scopeZoom>.001){this.camera.position.copyFrom(B.Vector3.Lerp(this.camera.position,V(p.x,avatarProfile(p).eyeHeight,p.z),this.scopeZoom));this.camera.setTarget(this.camera.position.add(dir.scale(30)));}
+ this.camera.fov+=( (.83-.23*this.zoom-.37*this.scopeZoom)-this.camera.fov)*Math.min(1,dt*28);return {pivot,dir,camera:target}}
+ aim(p,yaw,pitch){if(equipment(p).scope&&p.aim){yaw+=this.swayYaw||0;pitch+=this.swayPitch||0}let dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));let c=this.camera.position;let t=42;
  for(let w of WALLS){let d=rayBox(c.x,c.y,c.z,dir.x,dir.y,dir.z,w);if(d>0.05)t=Math.min(t,d)}
  if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),origin=V(p.x,avatarProfile(p).actionHeight,p.z),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}
  menu(t){let a=.55+t*.014;let target=V(0,1,-1);this.camera.position.set(Math.sin(a)*38,10.5,Math.cos(a)*-41);this.camera.setTarget(target);this.camera.fov=.84}
- reset(){this.jumpEye=0;for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];this.impactParticles.clear();this.impactMesh.setEnabled(false);this.lastVisualShot.clear();}
+ reset(){this.jumpEye=0;this.scopeZoom=0;for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];this.impactParticles.clear();this.impactMesh.setEnabled(false);this.lastVisualShot.clear();}
 }
