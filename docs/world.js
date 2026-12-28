@@ -8,12 +8,12 @@ export class Field {
   if(!B)throw Error('Babylon.js did not load. Check your connection and refresh.');
   const mobile=navigator.maxTouchPoints>0;
   this.engine=new B.Engine(canvas,false,{preserveDrawingBuffer:false,stencil:false},false);
-  this.engine.setHardwareScalingLevel(Math.max(1,Math.sqrt(innerWidth*innerHeight/(mobile?510000:1200000))));
-    this.scene=new B.Scene(this.engine);this.scene.clearColor=new B.Color4(.61,.67,.66,1);this.scene.fogMode=B.Scene.FOGMODE_EXP2;this.scene.fogColor=C('#b7bcc0');this.scene.fogDensity=.025;
+  this.engine.setHardwareScalingLevel(Math.max(1,Math.sqrt(innerWidth*innerHeight/(mobile?345000:1200000))));
+    this.scene=new B.Scene(this.engine);this.scene.clearColor=new B.Color4(.61,.67,.66,1);this.scene.fogMode=B.Scene.FOGMODE_EXP2;this.scene.fogColor=C('#c3c7c9');this.scene.fogDensity=.025;
   this.scene.ambientColor=C('#555851');this.scene.skipPointerMovePicking=true;
   this.camera=new B.FreeCamera('camera',V(30,12,-42),this.scene);this.camera.minZ=.15;this.camera.maxZ=220;this.camera.fov=.83;this.camera.inputs.clear();this.camera.setTarget(V(0,1,0));
   let hemi=new B.HemisphericLight('cloud light',V(-.3,1,.1),this.scene);hemi.intensity=.93;hemi.diffuse=C('#d4d8d0');hemi.groundColor=C('#676453');
-  let sun=new B.DirectionalLight('late autumn light',V(.5,-.9,.65),this.scene);sun.position=V(-35,65,-36);sun.intensity=.83;sun.diffuse=C('#dfdfda');
+  let sun=new B.DirectionalLight('late autumn light',V(.5,-.9,.65),this.scene);sun.position=V(-35,65,-36);sun.intensity=.83;sun.diffuse=C('#d3d7dc');
   this.shadow=new B.ShadowGenerator(matchMedia('(pointer:coarse)').matches?512:1024,sun);this.shadow.useBlurExponentialShadowMap=!mobile;this.shadow.blurKernel=8;this.shadow.bias=.002;this.shadow.normalBias=.04;sun.shadowMinZ=1;sun.shadowMaxZ=150;sun.autoCalcShadowZBounds=false;
   this.m={};this.characters=new Map;this.ragdolls=[];this.effects=[];this.ready=false;this.makeMaterials();this.build();
   const sky=B.MeshBuilder.CreateSphere('sky',{diameter:330,segments:16,sideOrientation:B.Mesh.BACKSIDE},this.scene)
@@ -36,7 +36,14 @@ export class Field {
    }
   }
   ctx.putImageData(pixels,0,0)
-  tex.update();skyMat.disableLighting=true;skyMat.emissiveTexture=tex;sky.material=skyMat;this.ready=true;window.addEventListener('resize',()=>this.engine.resize());}
+  tex.update();skyMat.disableLighting=true;skyMat.emissiveTexture=tex;sky.material=skyMat;this.mobile=mobile
+  if(mobile){this.shadow.getShadowMap().refreshRate=0;this.scene.skipPointerMovePicking=true}
+  this.ready=true;window.addEventListener('resize',()=>this.engine.resize());}
+ reduceCost(){
+  const level=this.engine.getHardwareScalingLevel()
+  const cap=Math.max(1.28,Math.sqrt(innerWidth*innerHeight/195000))
+  if(level<cap)this.engine.setHardwareScalingLevel(Math.min(cap,level*1.12))
+ }
  mat(name,color,tex=null){let m=new B.StandardMaterial(name,this.scene);m.diffuseColor=C(color);m.specularColor=C('#151910');m.ambientColor=C('#5b5e55');if(tex)m.diffuseTexture=tex;this.m[name]=m;return m}
  texture(name,base,kind){let t=new B.DynamicTexture(name,{width:128,height:128},this.scene,false,B.Texture.NEAREST_SAMPLINGMODE);let c=t.getContext();c.fillStyle=base;c.fillRect(0,0,128,128);
   for(let i=0;i<2400;i++){let dark=rng()<.54;c.fillStyle=dark?'rgba(19,23,13,'+rand(.04,.17)+')':'rgba(228,221,188,'+rand(.03,.16)+')';let s=rng()<.08?rand(3,9):rand(1,3);c.fillRect(rand(0,128),rand(0,128),s,s)}
@@ -44,7 +51,7 @@ export class Field {
   if(kind==='plank'){for(let x=0;x<128;x+=16){c.fillStyle='#211b1455';c.fillRect(x,0,2,128);for(let i=0;i<12;i++)c.fillRect(x+rand(2,14),rand(0,128),1,rand(2,20));}}
   if(kind==='roof'){for(let y=0;y<128;y+=15){c.fillStyle='#20231f80';c.fillRect(0,y,128,3);for(let x=0;x<128;x+=22)c.fillRect(x+((y/15)%2?11:0),y,2,15)}}
   t.wrapU=t.wrapV=B.Texture.WRAP_ADDRESSMODE;t.update();return t}
- makeMaterials(){const m=(n,c,tex,kind)=>this.mat(n,c,tex?this.texture(n,tex,kind):null);m('grass','#a7a58a','#57584e');m('earth','#bcb098','#78755c');m('road','#b2a68f','#64625d');m('stone','#b9b8a4','#827c72','stone');m('wall','#b7b49c','#827e6a','stone');m('roof','#77796e','#68675a','roof');m('wood','#a39073','#77705c','plank');m('darkwood','#535345','#534b3c','plank');m('crate','#c2b096','#8c7854','plank');m('sandbag','#a6a18a','#a09476');m('trunk','#655b43');m('leaf0','#424e36');m('leaf1','#596044');m('leaf2','#746d43');m('leaf3','#626a50');m('rubble','#888a7f');m('window','#20251e');m('metal','#414643');m('blue','#485044');m('red','#4a5057');m('blueLeg','#545b46');m('redLeg','#5b554a');m('skin','#b68771');m('helm0','#343a34');m('helm1','#343940');m('strap','#413c2d');m('boot','#34332b');m('rifle','#66543b');m('straw','#a49b62');m('cloud','#9caaa4');m('canvas','#635e48');m('flap','#777057');
+ makeMaterials(){const m=(n,c,tex,kind)=>this.mat(n,c,tex?this.texture(n,tex,kind):null);m('grass','#a7a58a','#565951');m('earth','#bcb098','#78755c');m('road','#b2a68f','#747573');m('stone','#b9b8a4','#827c72','stone');m('wall','#b7b49c','#827e6a','stone');m('roof','#77796e','#68675a','roof');m('wood','#a39073','#77705c','plank');m('darkwood','#535345','#534b3c','plank');m('crate','#c2b096','#8c7854','plank');m('sandbag','#a6a18a','#a09476');m('trunk','#655b43');m('leaf0','#424e36');m('leaf1','#596044');m('leaf2','#746d43');m('leaf3','#626a50');m('rubble','#888a7f');m('window','#20251e');m('metal','#414643');m('blue','#343b33');m('red','#384049');m('blueLeg','#545b46');m('redLeg','#5b554a');m('skin','#b68771');m('helm0','#252b28');m('helm1','#343940');m('strap','#413c2d');m('boot','#34332b');m('rifle','#66543b');m('straw','#a49b62');m('cloud','#9caaa4');m('canvas','#635e48');m('flap','#696149');
   for(const name of ['blue','red','blueLeg','redLeg','canvas','flap','helm0','helm1','strap']){
    const tex=this.texture(name+' weave','#c7c6bf');const cloth=tex.getContext()
    for(let y=0;y<128;y++){cloth.fillStyle='rgba(25,25,24,'+(.08+.065*Math.sin(y*.24)+.055*Math.sin(y*.51))+')';cloth.fillRect(0,y,128,1)}
@@ -113,6 +120,15 @@ export class Field {
    const tuft=this.box('dry grass',x,.08,z,rand(.035,.1),rand(.12,.37),.04,rng()<.6?'leaf2':'straw',false)
    tuft.rotation.z=rand(-.6,.6)
   }
+  // Rusted obstacles beyond the playable lanes.
+  for(const end of [-1,1])for(let i=-4;i<=4;i++){
+   const x=i*4.6+rand(-.9,.9),z=end*rand(57,60)
+   for(const sign of [-1,1]){
+    const rail=this.box('crossed rail',x,.71,z,.17,2.32,.19,'darkwood',false)
+    rail.rotation.z=sign*.79;rail.rotation.y=.4
+   }
+   this.box('brace',x,.74,z,.16,.16,2.1,'metal',false).rotation.x=.35
+  }
   // Batch static scenery by material and caster flag for mobile-friendly draw counts.
   const groups=new Map(),renderList=this.shadow.getShadowMap().renderList||[];
   for(const mesh of [...this.scene.meshes]){if(!mesh.material||!(mesh instanceof B.Mesh)||mesh.name==='fields'||mesh.name==='main road'||mesh.name==='cross lane'||mesh.name.includes('yard')||mesh.name==='crossroads'||mesh.name==='mud scarring')continue;
@@ -145,6 +161,7 @@ export class Field {
   form(body,'strap',[[-.219,.23,.173],[-.132,.226,.172]])
   form(body,'canvas',[[-.061,.115,.06,-.211],[-.04,.175,.112,-.211],[.163,.188,.104,-.211],[.244,.163,.081,-.211],[.25,0,0,-.211]],8)
   form(body,'flap',[[.088,.176,.113,-.217],[.11,.192,.124,-.217],[.215,.186,.115,-.217],[.25,.162,.084,-.217]],8)
+  for(const y of [.092,.213])box(body,0,y,-.337,.277,.009,.009,'strap')
   box(body,0,.118,-.349,.032,.23,.017,'strap')
   box(body,0,.12,-.361,.054,.037,.012,'metal')
   tube(body,0,-.075,-.315,.43,.032,.035,'darkwood').rotation.z=.09
@@ -156,6 +173,7 @@ export class Field {
     box(body,x,-.161,z-.057,.016,.018,.01,'metal')}
   }
   form(body,'flap',[[-.436,.04,.03,-.151,.21],[-.411,.093,.058,-.151,.21],[-.285,.088,.056,-.151,.21],[-.25,.044,.033,-.151,.21],[-.246,0,0,-.151,.21]])
+  box(body,.21,-.294,-.209,.09,.024,.013,'strap')
   tube(body,.21,-.235,-.151,.044,.051,.051,'metal')
   form(head,'skin',[[-.165,.045,.054,.036],[-.133,.076,.081,.029],[-.065,.101,.104,.012],[.014,.115,.118],[.092,.108,.111]])
   tube(head,0,-.157,0,.145,.15,.157,'skin')
@@ -181,7 +199,7 @@ export class Field {
    for(let k=0;k<2;k++){
     const radius=arm?(k?.079:.103):(k?.098:.119)
     let mesh=form(root,arm?coat:leg,[[-.52,.46],[-.43,.82],[-.31,.98],[-.21,.92],[.05,1],[.23,.89],[.29,.96],[.43,.78],[.52,.55]].map(([y,r])=>[y,radius*r,radius*r*.96]),8)
-    this.shadow.addShadowCaster(mesh)
+    if(!this.mobile)this.shadow.addShadowCaster(mesh)
     links.push({a:i+k,b:i+k+1,mesh})
     if(k===1)form(mesh,arm?'skin':'boot',arm?[[.32,.055,.053],[.456,.062,.068],[.563,.039,.047],[.58,0,0]]:[[-.14,.094,.096],[-.05,.103,.099],[.29,.074,.079],[.51,.081,.087]])
    }
@@ -190,10 +208,15 @@ export class Field {
   // Batch rigid gear once in its local coordinate system.
   for(const group of [body,head,gun]){
    const pieces=group.getChildMeshes()
-   if(group===body)this.shadow.removeShadowCaster(jacket)
+   if(group===body&&!this.mobile)this.shadow.removeShadowCaster(jacket)
    const merged=B.Mesh.MergeMeshes(pieces,true,true,undefined,false,true)
    merged.parent=group;merged.isPickable=false
-   if(group!==gun)this.shadow.addShadowCaster(merged)
+   if(!this.mobile&&group!==gun)this.shadow.addShadowCaster(merged)
+  }
+  if(this.mobile){
+   if(!this.m.contact){let m=this.mat('contact','#171915');m.alpha=.39;m.disableLighting=true}
+   const disk=B.MeshBuilder.CreateDisc('contact',{radius:.38,tessellation:10,sideOrientation:B.Mesh.DOUBLESIDE},this.scene)
+   disk.parent=root;disk.position.y=.049;disk.rotation.x=Math.PI/2;disk.scaling.y=1.36;disk.material=this.m.contact;disk.isPickable=false
   }
   const ch={root,body,head,gun,boots,links,team,phase:0,pace:0,duck:0,kick:0,weight:0,load:0}
   this.characters.set(id,ch);return ch
@@ -218,22 +241,25 @@ export class Field {
   c.duck+=(Number(!!q.crouch)-c.duck)*blend(14)
   c.ready=Math.max(0,(c.ready||0)-dt);c.weight+=(Number(!!q.aim||c.ready>0)-c.weight)*blend(18)
   c.load+=(Number(!!q.reloadUntil)-c.load)*blend(10)
-  c.phase+=dist*(q.sprint?3.8:4.8);c.kick*=Math.exp(-dt*13)
-  const t=c.phase,w=c.pace,d=c.duck,h=.89-.415*d+.032*w*Math.cos(2*t),lean=.105+.14*d+w*(q.sprint?.16:.085),sway=.044*w*Math.sin(t)+clamp(turn,-.4,.4)*.12
+  c.run=((c.run||0)+(Number(!!q.sprint)-(c.run||0))*blend(10))
+  c.phase+=dist*(4.55-.86*c.run);c.kick*=Math.exp(-dt*8)
+  c.breath=(c.breath||0)+dt*(2.45+c.pace*1.3)
+  c.bank=(c.bank||0)+(clamp(turn*.48-side*c.pace*.06,-.15,.15)-(c.bank||0))*blend(10)
+  const t=c.phase,w=c.pace,d=c.duck,h=.865-.395*d+(.027+.024*c.run)*w*Math.cos(2*t)+.006*Math.sin(c.breath),lean=.129+.135*d+w*(.088+.078*c.run),sway=.048*w*Math.sin(t)+c.bank*.51
   const j=[V(sway,h+.657,lean+.079),V(sway,h+.49,lean),V(0,h,0)]
   const gun=c.gun;const carry=(1-c.weight),swing=Math.sin(t)*w
-  gun.position.set(.188+.215*carry+.043*swing,h+.445-.218*carry-.105*c.load+.036*w*Math.cos(2*t),lean+.056-.048*carry-c.kick*.073)
-  gun.rotation.set(-q.pitch+.17*(1-c.weight)+.48*c.load-.13*c.kick,-.119-.89*carry-.29*c.load,0)
+  gun.position.set(.188+.215*carry+.043*swing,h+.445-.218*carry-.105*c.load+.032*w*Math.cos(2*t-.48)+.009*Math.sin(c.breath),lean+.056-.048*carry-c.kick*.073)
+  gun.rotation.set(-q.pitch+.17*(1-c.weight)+.48*c.load-.13*c.kick,-.119-.89*carry-.29*c.load+.086*swing*carry,-.19*carry+.08*swing+.34*c.load)
   const grip=z=>V(gun.position.x+Math.sin(gun.rotation.y)*z,gun.position.y-Math.sin(gun.rotation.x)*z,gun.position.z+Math.cos(gun.rotation.x)*Math.cos(gun.rotation.y)*z)
   for(let s of [-1,1]){
-   let i=s<0?3:6,b=i===3?9:12,step=Math.sin(t)*w*s*(.257+.07*Number(!!q.sprint)),lift=Math.max(0,s*Math.cos(t))*w
+   let i=s<0?3:6,b=i===3?9:12,step=Math.asin(.92*Math.sin(t))*w*s*(.258+.074*c.run),lift=Math.max(0,s*Math.cos(t))*w
    j[i]=V(sway+s*.222,h+.477,lean)
    j[i+1]=V(s*(.31+.044*w),h+.197+.109*c.weight+.033*s*swing,lean+.127-.19*carry*(s>0?1:0))
    j[i+2]=grip(s<0?.591:.162)
    if(s<0)j[i+2].y+=c.load*(.11*Math.sin(performance.now()*.012)-.11)
    j[b]=V(s*.123,h-.025,0)
-   j[b+1]=V(s*.127+step*side*.51,h*.51+.045*lift,.064+.27*d+step*forward*.5)
-   j[b+2]=V(s*.136+step*side,.082+lift*(.145+.07*Number(!!q.sprint)),step*forward-.116*d)
+   j[b+1]=V(s*.127+step*side*.51,h*.51+.045*lift,.088+.235*d+step*forward*.5+lift*.126)
+   j[b+2]=V(s*.136+step*side,.082+lift*(.14+.115*c.run),step*forward-.116*d-.105*c.run*lift)
   }
   // Damped active joints follow gait targets. Retain velocities on release.
   if(!c.j){c.j=j.map(v=>v.clone());c.vel=j.map(()=>V(0,0,0))}
@@ -248,7 +274,7 @@ export class Field {
     if(len>limit)b.subtractInPlace(u.scale((len-limit)/len))}
   }
   this.skin(c,c.j)
-  c.body.rotationQuaternion.multiplyInPlace(B.Quaternion.RotationYawPitchRoll(-.21*swing-.19*carry,0,.046*swing))
+  c.body.rotationQuaternion.multiplyInPlace(B.Quaternion.RotationYawPitchRoll(-.21*swing-.22*carry,.025*Math.sin(c.breath)-.05*c.kick,.068*swing-c.bank))
   c.head.rotationQuaternion.multiplyInPlace(B.Quaternion.RotationYawPitchRoll(.075*swing,-q.pitch*.48+.09,0))
   c.vx=dx/dt;c.vz=dz/dt
  }
@@ -260,28 +286,37 @@ export class Field {
   const joints=ch.j.map((v,i)=>{let p=V(e.x+v.x*cos+v.z*sin,v.y,e.z-v.x*sin+v.z*cos),u=ch.vel[i]
    return {p,old:p.subtract(V(ch.vx+u.x*cos+u.z*sin+e.dx*(i<3?3:1),u.y+.48,ch.vz-u.x*sin+u.z*cos+e.dz*(i<3?3:1)).scale(1/60))}})
   const links=[[0,1],[1,2],[1,3],[1,6],[3,6],[2,9],[2,12],[9,12],[3,9],[6,12],[3,2],[6,2],[0,3],[0,6],...ch.links.map(l=>[l.a,l.b])].map(([a,b])=>({a,b,length:B.Vector3.Distance(joints[a].p,joints[b].p)}))
-  this.ragdolls.push({joints,links,ch,age:0,cos,sin,acc:0})
-  while(this.ragdolls.length>7)this.disposeRag(this.ragdolls.shift())
+  this.ragdolls.push({joints,links,ch,near:WALLS.filter(o=>Math.abs(o.x-e.x)<o.w/2+7&&Math.abs(o.z-e.z)<o.d/2+7),age:0,cos,sin,acc:0})
+  while(this.ragdolls.length>(this.mobile?4:7))this.disposeRag(this.ragdolls.shift())
  }
  clearRig(ch){const mats=new Set(ch.root.getChildMeshes().map(m=>m.material).filter(m=>m instanceof B.MultiMaterial));ch.root.dispose();for(const mat of mats)mat.dispose(false,false,false)}
  disposeRag(r){this.clearRig(r.ch)}
- stepRags(dt){for(let r of this.ragdolls){r.age+=dt;if(r.age>3)continue;r.acc+=dt
+ stepRags(dt){for(let r of this.ragdolls){r.age+=dt;if(r.age>(this.mobile?2:3))continue;r.acc+=dt
   while(r.acc>=1/60){r.acc-=1/60
    for(const j of r.joints){const v=j.p.subtract(j.old).scale(j.p.y<.15?.75:.986);j.old.copyFrom(j.p);j.p.addInPlace(v);j.p.y-=9.81/3600}
-   for(let k=0;k<5;k++){for(let l of r.links){let a=r.joints[l.a].p,b=r.joints[l.b].p,d=b.subtract(a),len=d.length();if(len>.0001){d.scaleInPlace((len-l.length)/len*.5);a.addInPlace(d);b.subtractInPlace(d)}}for(let j of r.joints){j.p.y=Math.max(j===r.joints[1]?.255:j===r.joints[0]?.17:j===r.joints[2]?.18:.095,j.p.y);for(let o of WALLS){if(j.p.y>o.h+.12)continue;let dx=o.w/2+.09-Math.abs(j.p.x-o.x),dz=o.d/2+.09-Math.abs(j.p.z-o.z);if(dx>0&&dz>0){if(dx<dz)j.p.x+=dx*Math.sign(j.p.x-o.x||1);else j.p.z+=dz*Math.sign(j.p.z-o.z||1)}}}}
+   for(let k=0;k<(this.mobile?3:5);k++){for(let l of r.links){let a=r.joints[l.a].p,b=r.joints[l.b].p,d=b.subtract(a),len=d.length();if(len>.0001){d.scaleInPlace((len-l.length)/len*.5);a.addInPlace(d);b.subtractInPlace(d)}}for(let j of r.joints){j.p.y=Math.max(j===r.joints[1]?.255:j===r.joints[0]?.17:j===r.joints[2]?.18:.095,j.p.y);for(let o of r.near){if(j.p.y>o.h+.12)continue;let dx=o.w/2+.09-Math.abs(j.p.x-o.x),dz=o.d/2+.09-Math.abs(j.p.z-o.z);if(dx>0&&dz>0){if(dx<dz)j.p.x+=dx*Math.sign(j.p.x-o.x||1);else j.p.z+=dz*Math.sign(j.p.z-o.z||1)}}}}
   }
   const {ch,cos,sin}=r
   this.skin(ch,r.joints.map(({p})=>{let x=p.x-ch.root.position.x,z=p.z-ch.root.position.z;return V(x*cos-z*sin,p.y,x*sin+z*cos)}))}
   this.ragdolls=this.ragdolls.filter(r=>{if(r.age<15)return true;this.disposeRag(r);return false})}
- tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62};let a=V(...e.from),b=V(...e.to);let d=b.subtract(a).normalize();let line=B.MeshBuilder.CreateLines('tracer',{points:[a.add(d.scale(.6)),b]},this.scene);line.color=C('#e8ca77');line.alpha=.7;line.isPickable=false;this.effects.push({mesh:line,life:.067});let spark=this.ball('impact',b.x,b.y,b.z,.13,.13,.13,'straw',false);this.effects.push({mesh:spark,life:.12});}
+ tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62};let a=V(...e.from),b=V(...e.to);
+ if(actor){
+  const muzzle=B.Vector3.TransformCoordinates(V(0,.052,1.03),actor.gun.computeWorldMatrix(true))
+  if(!this.m.flash){const m=this.mat('flash','#ffd597');m.emissiveColor=C('#ffcd80');m.disableLighting=true}
+  const flash=this.ball('muzzle',muzzle.x,muzzle.y,muzzle.z,.103,.092,.133,'flash',false)
+  this.effects.push({mesh:flash,life:.065});a=muzzle
+ }let d=b.subtract(a).normalize();let line=B.MeshBuilder.CreateLines('tracer',{points:[a,b]},this.scene);line.color=C('#e8ca77');line.alpha=.38;line.isPickable=false;this.effects.push({mesh:line,life:.067});let spark=this.ball('impact',b.x,b.y,b.z,.13,.13,.13,'straw',false);this.effects.push({mesh:spark,life:.12});}
  stepEffects(dt){this.effects=this.effects.filter(e=>{e.life-=dt;if(e.life>0)return true;e.mesh.dispose();return false})}
- view(p,yaw,pitch,aim,dt){let height=p.crouch?1.15:1.72,dist=aim?2.18:3.25,side=aim?.49:.72;
+ view(p,yaw,pitch,aim,dt){this.zoom=(this.zoom||0)+(Number(aim)-(this.zoom||0))*(1-Math.exp(-dt*15))
+ this.eye=(this.eye??1.68)+((p.crouch?1.19:1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
+ this.recoil=(this.recoil||0)*Math.exp(-dt*10);pitch+=this.recoil
+ let height=this.eye,dist=3.02-.84*this.zoom,side=.74-.25*this.zoom;
  let pivot=V(p.x,height,p.z),dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
- let target=pivot.subtract(dir.scale(dist)).add(right.scale(side)).add(V(0,aim?.06:.24,0));
+ let target=pivot.subtract(dir.scale(dist)).add(right.scale(side)).add(V(0,.21-.15*this.zoom,0));
  target.y=Math.max(.32,target.y);let v=target.subtract(pivot),length=v.length(),n=v.normalize(),max=length;for(let w of WALLS)max=Math.min(max,rayBox(pivot.x,pivot.y,pivot.z,n.x,n.y,n.z,w));const limit=Math.max(.28,max-.18);
  this.boom=Math.min(limit,(this.boom??limit)+dt*7);
  target=pivot.add(n.scale(this.boom));
- this.camera.position.copyFrom(target);this.camera.setTarget(target.add(dir.scale(30)));this.camera.fov+=( (aim?.60:.83)-this.camera.fov)*Math.min(1,dt*12);return {pivot,dir,camera:target}}
+ this.camera.position.copyFrom(target);this.camera.setTarget(target.add(dir.scale(30)));this.camera.fov+=( (.83-.23*this.zoom)-this.camera.fov)*Math.min(1,dt*28);return {pivot,dir,camera:target}}
  aim(p,yaw,pitch){let dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));let c=this.camera.position;let t=42;
  for(let w of WALLS){let d=rayBox(c.x,c.y,c.z,dir.x,dir.y,dir.z,w);if(d>0.05)t=Math.min(t,d)}
  if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),origin=V(p.x,p.crouch?1.03:1.53,p.z),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}

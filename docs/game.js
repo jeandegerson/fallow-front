@@ -41,7 +41,7 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state
  Object.assign(viewPlayer,p,{x:Math.abs(p.x-x)>3?p.x:x,z:Math.abs(p.z-z)>3?p.z:z,input})
  }
  for(let id of players.keys())if(!incoming.has(id))field.remove(id);
- for(let e of s.events||[]){if(e.type==='shot'){field.tracer(e);if(e.id===selfId){soundShot(.19);lastCombat=performance.now();if(!touch)canvas.style.cursor='none'}else{let d=Math.hypot(e.from[0]-viewPlayer.x,e.from[2]-viewPlayer.z);if(d<45)soundShot(.12*(1-d/49))}}
+ for(let e of s.events||[]){if(e.type==='shot'){field.tracer(e);if(e.id===selfId){soundShot(.19);lastCombat=performance.now();field.recoil=.021;if(!touch)canvas.style.cursor='none'}else{let d=Math.hypot(e.from[0]-viewPlayer.x,e.from[2]-viewPlayer.z);if(d<45)soundShot(.12*(1-d/49))}}
  else if(e.type==='hit'){if(e.by===selfId){$('hitmarker').style.opacity=1;setTimeout(()=>$('hitmarker').style.opacity=0,100);clickSound()}if(e.id===selfId){$('damage').style.opacity=.65;setTimeout(()=>$('damage').style.opacity=0,160)}}
  else if(e.type==='down'){let target=incoming.get(e.id)||players.get(e.id),killer=incoming.get(e.by)||players.get(e.by);field.ragdoll(e,target?.team||0);feed(killer?.name||'Soldier',target?.name||'Soldier');}
  else if(e.type==='reload'&&e.id===selfId)clickSound();
@@ -60,28 +60,50 @@ function pauseGame(){if(mode==='menu')return;paused=true;resetInput();$('pauseme
 function resume(){paused=false;$('pausemenu').hidden=true;audioStart();pointer()}
 let tapUntil=0,stickX=0,stickZ=0,lookX=0,lookY=0;function aimDelta(dx,dy){if(paused||mode==='menu')return;let sense=aim?.0018:.0027;if(touch)sense=aim?.0035:.005; if(touch){lookX+=dx*sense;lookY+=dy*sense;return}yaw+=dx*sense;yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));pitch=clamp(pitch-dy*sense,-.76,.72)}
 function currentInput(p){let x=stickX+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=stickZ+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
- let a=field.aim(p,yaw,pitch); // camera-center aim; the server owns all damage and wall tests.
+ const trigger=!paused&&(fire||performance.now()<tapUntil)
+ if(trigger){sprint=false;$('run').classList.remove('active')}
+ let a=trigger||aim?field.aim(p,yaw,pitch):{yaw,pitch}; // camera-center aim; the server owns all damage and wall tests.
  // Align shooting to the shoulder camera. Movement is still directed by the camera heading.
- return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&(sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim,fire:!paused&&(fire||performance.now()<tapUntil),reload:!paused&&reload}}
-function loop(){let dt=Math.min(.08,field.engine.getDeltaTime()/1000||.016);let now=performance.now();
+ return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&!trigger&&(sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim,fire:trigger,reload:!paused&&reload}}
+let previousFrame=0,nextFrame=0,slowFrames=0,qualityAt=0
+function loop(){
+ const now=performance.now()
+ if(document.hidden)return
+ const idle=mode==='menu'||paused
+ const interval=idle?(paused?250:125):touch?1000/30:0
+ if(now+.8<nextFrame&&idle===loop.idle)return
+ loop.idle=idle
+ nextFrame=now+interval-Math.min(interval*.45,Math.max(0,now-nextFrame))
+ const elapsed=now-previousFrame
+ const dt=Math.min(.08,elapsed/1000||.016);previousFrame=now
+ if(touch&&!idle){
+  slowFrames+=((elapsed>43?1:0)-slowFrames)*.04
+  if(now>qualityAt&&slowFrames>.28){field.reduceCost();qualityAt=now+5000;slowFrames=0}
+ }
+
+ if(paused&&mode==='practice')return
  if(mode==='menu'){field.menu(now/1000-bootTime)}else if(viewPlayer){
  let p=viewPlayer;
- const response=1-Math.exp(-dt*46),lookResponse=1-Math.exp(-dt*83)
+ const response=1-Math.exp(-dt*29),lookResponse=1-Math.exp(-dt*63)
  stickX+=(moveX-stickX)*response;stickZ+=(moveZ-stickZ)*response
  yaw+=lookX*lookResponse; yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw))
  pitch=clamp(pitch-lookY*lookResponse,-.76,.72)
  lookX*=1-lookResponse;lookY*=1-lookResponse
 
- if(p.alive){let input=currentInput(p);if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;local.tick(1/30);simAccum-=1/30}
+ if(p.alive){let input=currentInput(p);if(input.fire&&p.ammo&&!p.reloadUntil){const rig=field.characters.get(selfId);if(rig)rig.ready=.4}if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;local.tick(1/30);simAccum-=1/30}
  const actor=local.players.get(selfId),alpha=simAccum*30;
  p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;
-if(now-lastSent>45){applyState(local.snapshot());lastSent=now;reload=false}}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)
+if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&actor.reloadUntil)reload=false;else if(input.reload&&actor.ammo===8)reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)
  const error=Math.hypot(correctionX,correctionZ),slack=Math.hypot(input.mx,input.mz)>.05?.32:.005
  if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;
- p.x+=correctionX*k;p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if(now-lastSent>33&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
+ p.x+=correctionX*k;p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.fire!==loop.trigger)&&socket?.readyState===WebSocket.OPEN){loop.trigger=input.fire;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
  field.view(viewPlayer,yaw,pitch,aim,dt); }else{field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
- for(let q of players.values()){let visual=q.id===selfId?{...viewPlayer,yaw,pitch,aim,crouch,moving:p.alive&&!paused&&(Math.hypot(moveX,moveZ)>.1||['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys.has(k))),sprint:viewPlayer.sprint}:q;field.pose(visual,dt,q.id===selfId)}
- field.stepRags(dt);field.stepEffects(dt);$('crosshair').style.opacity=p.alive&&!paused?'1':'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (aim?.66:1)+')';
+ for(let q of players.values()){let visual=q.id===selfId?{...viewPlayer,yaw,pitch,aim,crouch,moving:p.alive&&!paused&&(Math.hypot(moveX,moveZ)>.1||['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys.has(k))),sprint:viewPlayer.sprint}:q;if(touch&&q.id!==selfId&&Math.hypot(q.x-p.x,q.z-p.z)>22){
+ const ch=field.characters.get(q.id)
+ if(ch&&frame%2){ch.pending=(ch.pending||0)+dt;continue}
+ field.pose(visual,dt+(ch?.pending||0),false);if(ch)ch.pending=0
+ }else field.pose(visual,dt,q.id===selfId)}
+ field.stepRags(dt);field.stepEffects(dt);$('crosshair').style.opacity=p.alive&&!paused?'1':'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ ((aim?.66:1)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
  }
  field.scene.render();frame++;
 }
@@ -90,8 +112,8 @@ async function invite(){let url=new URL(location.href);url.search='';url.searchP
 window.addEventListener('keydown',e=>{if(mode==='menu')return;if(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;
  if(e.code==='KeyC')crouch=!crouch;if(e.code==='KeyR')reload=true;if(e.code==='Tab')toggleScores(true);if(e.code==='Escape'){if(!paused)pauseGame();else resume()}});
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')toggleScores(false)});
-window.addEventListener('blur',resetInput);
-canvas.addEventListener('mousedown',e=>{if(mode==='menu'||paused||touch)return;audioStart();if(document.pointerLockElement!==canvas){pointer();dragLook={x:e.clientX,y:e.clientY}}if(e.button===0)fire=true;if(e.button===2)aim=true});
+window.addEventListener('blur',resetInput);document.addEventListener('visibilitychange',()=>{resetInput();previousFrame=performance.now();nextFrame=0});
+canvas.addEventListener('mousedown',e=>{if(mode==='menu'||paused||touch)return;audioStart();if(document.pointerLockElement!==canvas){pointer();dragLook={x:e.clientX,y:e.clientY}}if(e.button===0){fire=true;tapUntil=performance.now()+90};if(e.button===2)aim=true});
 window.addEventListener('mouseup',e=>{if(e.button===0)fire=false;if(e.button===2)aim=false;dragLook=null});
 window.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas){if(performance.now()-lastPointerLock>180)aimDelta(e.movementX,e.movementY)}else if(dragLook){aimDelta(e.clientX-dragLook.x,e.clientY-dragLook.y);dragLook={x:e.clientX,y:e.clientY}}});
 window.addEventListener('contextmenu',e=>{if(mode!=='menu')e.preventDefault()});
