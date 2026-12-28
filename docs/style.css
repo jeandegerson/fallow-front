@@ -167,3 +167,23 @@ body.menu-mode #rotate{display:none}
 #coverstate{display:block;letter-spacing:.11em;font-size:9px;color:#c1cca4;margin-top:3px}
 .touch #slot .hint{display:none}.touch #slotlabel{font-size:8px}.touch #slot{padding:4px 8px}
 .touch #fire.throwing{background:#82754cb5}.touch #fire.throwing.active{background:#c6a96c;color:#201e17}
+
+/* Public match directory */
+#rooms{position:absolute;inset:0;display:grid;place-items:center;padding:max(10px,env(safe-area-inset-top)) max(15px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(15px,env(safe-area-inset-left));background:radial-gradient(ellipse at top,#454638,#1b1d19 85%);font:16px Georgia,serif;overflow:auto;grid-template-rows:minmax(0,1fr)}
+#rooms .roster{width:min(100%,620px);height:min(100%,540px);display:grid;grid-template-rows:auto auto minmax(55px,1fr) auto;gap:10px;color:#ddd5bc}
+#rooms header,.room-actions,.public-room{display:flex;align-items:center;gap:10px;justify-content:space-between}
+#rooms h2{margin:0;font:normal clamp(21px,5vh,34px) Georgia,serif}
+#nickname,.public-room strong,#roomtag{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#nickname{color:#c7bfa4}
+#rooms button{min-height:42px;font:inherit;padding:6px 13px;background:#242720}
+#rooms button:hover,#rooms button:focus-visible,#rooms #create{background:#52553e;border-color:#bdb28f}
+#rooms button:disabled{opacity:.55}
+#backRooms{margin-right:auto}
+#roomList{overflow:auto;touch-action:pan-y;border-block:1px solid #928b70;overscroll-behavior:contain}
+.public-room{padding:9px 4px;border-bottom:1px solid #b3aa8d38}
+.public-room strong{font-weight:normal;flex:1}
+.public-room small,#roomStatus,#roomList p{color:#c0bba7;font-size:14px}
+#roomStatus{min-height:18px}
+#roomStatus.error{color:#f4b399}
+#roomtag{display:block;max-width:min(28vw,165px)}
+@media(max-width:440px),(max-height:420px){#rooms button{font-size:14px;padding:5px 9px}#rooms .roster{gap:6px}.public-room{flex-wrap:wrap;gap:5px}.public-room strong{font-size:15px}.public-room small{font-size:12px}}

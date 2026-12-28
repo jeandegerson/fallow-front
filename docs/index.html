@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#242820"><link rel="manifest" href="manifest.webmanifest?v=15"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Rifleman at the Front</title>
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body class="menu-mode">
 <canvas id="world" aria-label="Rifleman at the Front 3D battlefield"></canvas>
@@ -16,16 +16,23 @@
       <div class="title-rule"><i></i><b>1944</b><i></i></div>
     </div>
     <div class="form">
-      <div class="callrow"><label for="callsign">Callsign</label><input id="callsign" maxlength="20" placeholder="Rifleman" autocomplete="off"></div>
+      <div class="callrow"><label for="callsign">Nickname</label><input id="callsign" maxlength="20" placeholder="Your name" autocomplete="off"></div>
       <button id="practice" class="menu-action" disabled><span>Practice</span><small>Against AI soldiers</small></button>
       <div class="menu-divider">Multiplayer</div>
-      <button id="create" class="menu-action" disabled><span>Host a private game</span></button>
-      <div class="joinrow"><input id="room" maxlength="8" aria-label="Room code" placeholder="Room code" autocomplete="off" autocapitalize="characters"><button id="join" disabled>Join</button></div>
+      <button id="browse" class="menu-action" disabled><span>Enter lobby</span><small>Public games</small></button>
       <div id="status" role="status">Preparing menu…</div>
     </div>
   </div>
-  <footer class="menu-footer"><span>Field Build 23</span><a href="audio-credits.md" target="_blank" rel="noopener">Sound credits</a></footer>
+  <footer class="menu-footer"><span>Field Build 24</span><a href="audio-credits.md" target="_blank" rel="noopener">Sound credits</a></footer>
 </main>
+<section hidden id="rooms" aria-label="Multiplayer lobby">
+ <div class="roster">
+  <header><h2>Multiplayer</h2><span id="nickname"></span></header>
+  <div class="room-actions"><button id="backRooms">Back</button><button id="refreshRooms">Refresh</button><button id="create">Create room</button></div>
+  <div id="roomList" aria-label="Public rooms"></div>
+  <div role="status" id="roomStatus"></div>
+ </div>
+</section>
 <section id="classmenu" hidden aria-label="Select infantry class">
  <header><span>FIELD DEPLOYMENT</span><h2>Choose your infantryman</h2></header>
  <div class="factionrow" role="group" aria-label="Faction"><button id="faction0" aria-pressed="true">American · Able</button><button id="faction1" aria-pressed="false">German · Ember</button></div>
@@ -36,7 +43,7 @@
 </section>
 <div id="hud" hidden>
  <div class="topbar"><div class="team blue"><b id="score0">0</b><span>ABLE</span></div><div class="time"><span id="roomtag">PRACTICE</span><b id="clock">08:00</b><span>FIRST TO 25</span></div><div class="team red"><b id="score1">0</b><span>EMBER</span></div></div>
- <div class="topright"><button id="invite" hidden>INVITE +</button><button id="pause">II</button></div>
+ <div class="topright"><button id="pause">II</button></div>
  <div id="feed"></div><div id="scope" hidden aria-hidden="true"><div class="scope-ring"><i></i><b></b></div></div><div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
  <div id="hitmarker">×</div><div id="damage"></div>
  <div class="bottomleft"><div class="identity"><span id="teamname">ABLE</span> / <span id="playername">RIFLEMAN</span></div><div class="healthbar"><i id="healthfill"></i></div><span class="hp" id="health">100</span><span id="coverstate" hidden>COVER</span></div>
@@ -45,11 +52,11 @@
  <div id="touchui"><div id="joystick"><i></i></div><div id="lookpad"></div><div class="touchbuttons"><button id="aim">AIM</button><button id="fire">FIRE</button><button id="reload">R</button><button id="jump">JUMP</button><button id="crouch">CROUCH</button></div></div>
  <div id="announcement" hidden><div id="announceTitle">DOWN</div><small id="announceSub">Reinforcements arriving…</small></div>
  <div id="scoreboard" hidden><div class="scorecard"><h2>FIELD REPORT</h2><div id="scores"></div></div></div>
- <div id="pausemenu" hidden><div class="pausecard"><h2>Paused</h2><p id="pausedesc">Click resume to return to the battlefield.</p><button id="resume" class="primary">Resume</button><button id="copy" class="secondary">Copy invitation link</button><button id="leave" class="secondary">Return to main menu</button><div class="controlnote">WASD MOVE · MOUSE LOOK · LMB FIRE · RMB AIM · SHIFT RUN · SPACE JUMP · C CROUCH · R RELOAD · Q SWITCH ITEM · TAB REPORT</div></div></div>
+ <div id="pausemenu" hidden><div class="pausecard"><h2>Paused</h2><p id="pausedesc">Click resume to return to the battlefield.</p><button id="resume" class="primary">Resume</button><button id="leave" class="secondary">Leave match</button><div class="controlnote">WASD MOVE · MOUSE LOOK · LMB FIRE · RMB AIM · SHIFT RUN · SPACE JUMP · C CROUCH · R RELOAD · Q SWITCH ITEM · TAB REPORT</div></div></div>
  <div id="toast" role="status"></div>
 </div>
 <button id="wide">Full screen</button><div id="rotate">Turn your device sideways to play</div><button id="tip" hidden>For full screen, open this page in Safari, tap Share → Add to Home Screen, then launch Rifleman at the Front from its icon. Tap to dismiss.</button><noscript>This game requires JavaScript and WebGL.</noscript>
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
-<script type="module" src="game.js?v=23"></script>
+<script type="module" src="game.js?v=24"></script>
 </body>
 </html>
