@@ -44,7 +44,7 @@ export class Field {
   // A still preview uses the actual living game meshes, without constructing the map.
   for(let i=0;i<roles.length;i++){const q={id:'preview'+i,team,classId:roles[i],x:(1-i)*1.72,z:0,y:0,yaw:1.12,pitch:0,alive:true,aim:true,moving:false};for(let n=0;n<5;n++)f.pose(q,.10,true);}
   let disposed=false;
-  const draw=()=>{if(disposed)return;f.engine.resize();const aspect=f.engine.getRenderWidth()/f.engine.getRenderHeight(),half=Math.max(.98,2.58/aspect);camera.orthoTop=half;camera.orthoBottom=-half;camera.orthoLeft=-half*aspect;camera.orthoRight=half*aspect;for(let i=0;i<roles.length;i++)f.characters.get('preview'+i).root.position.x=(1-i)*2*half*aspect/3;f.scene.render()};
+  const draw=()=>{if(disposed)return;f.engine.resize();const aspect=f.engine.getRenderWidth()/f.engine.getRenderHeight(),half=Math.max(.98,2.58/aspect);camera.orthoTop=half;camera.orthoBottom=-half;camera.orthoLeft=-half*aspect;camera.orthoRight=half*aspect;for(let i=0;i<roles.length;i++)f.characters.get('preview'+i).root.position.x=(1-i)*2*half*aspect/3-.32;f.scene.render()};
   f.scene.executeWhenReady(draw);const onResize=()=>draw();window.addEventListener('resize',onResize);
   return {dispose(){disposed=true;window.removeEventListener('resize',onResize);f.scene.dispose();f.engine.dispose()}};
  }
@@ -358,7 +358,7 @@ export class Field {
    box(gun,0,.025,.15,.065,.08,.37,'metal');
    box(gun,0,-.07,.085,.048,.13,.06,w.id==='thompson'?'rifle':'metal').rotation.x=-.25;
    box(gun,0,-.12,.23,.048,.23,.072,'metal').rotation.x=.05;
-   tube(stock,0,front-.11,-.027,.22,.024,.03,'metal');
+   tube(stock,0,(front+.30)/2,-.027,front-.30,.024,.03,'metal');
   }else{
    form(stock,'rifle',[[-.235,.040,.064,.018],[-.216,.043,.066,.018],[-.12,.031,.047,.012],[-.018,.023,.031,.004],[.075,.027,.038,0],[.18,.032,.044,0],[.38,.030,.038,-.005],[.55,.024,.028,-.009],[.64,.020,.020,-.014]],8);
    form(stock,'metal',[[-.24,.041,.064,.018],[-.23,.042,.065,.018]],8);
