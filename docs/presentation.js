@@ -1,6 +1,6 @@
 // Presentation only: this never feeds the simulation, cursor, input, or hit logic.
-import {rayBox} from './sim.js?v=27';
-import {avatarProfile} from './cover-pose.js?v=25';
+import {rayBox} from './sim.js?v=28';
+import {avatarProfile} from './cover-pose.js?v=28';
 export function opponentInView(observer, eye, yaw, pitch, players, walls, wasReady=false){
  const dx=Math.sin(yaw)*Math.cos(pitch),dy=Math.sin(pitch),dz=Math.cos(yaw)*Math.cos(pitch);
  const slope=Math.tan((wasReady?12:8)*Math.PI/180);

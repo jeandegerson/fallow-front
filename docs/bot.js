@@ -1,8 +1,8 @@
-import {avatarProfile} from './cover-pose.js?v=25';
+import {avatarProfile} from './cover-pose.js?v=28';
 // Fictional NPC behaviour for this particular game map.
 // All movement is passed through the same player input and collision code.
 import {NavGrid} from './nav.js?v=11';
-import {makeShelters,sheltered,chooseShelter} from './cover.js?v=27';
+import {makeShelters,sheltered,chooseShelter} from './cover.js?v=28';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -140,8 +140,38 @@ export class BotBrains{
   }
   s.nextThink=clock+.18+this.rng()*.08;
  }
+ aid(p,s,players,clock){
+  if(!p.wounded&&!p.kits)return;
+  if(!s.aidAt||clock>=s.aidAt){
+   s.aidAt=clock+.45;
+   if(p.wounded){
+    const threat=players.find(q=>q.alive&&!q.wounded&&q.team!==p.team&&this.sense(p,q));
+    if(!s.refuge||threat&&dist(p,s.refuge)<1&&!sheltered(s.refuge,threat,this.walls,this.rayBox)){
+     this.ensureNav();
+     s.refuge=chooseShelter({nav:this.nav,markers:this.markers,p,known:threat,goal:this.patrolGoal(p,s),reserved:[],walls:this.walls,rayBox:this.rayBox});
+    }
+   }else{
+    const candidates=players.filter(q=>q.wounded&&q.alive&&q.team===p.team&&dist(p,q)<32);
+    s.patient=candidates.sort((a,b)=>dist(p,a)-dist(p,b)).find(q=>!players.some(f=>f.id!==p.id&&f.alive&&f.team===p.team&&(f.healing===q.id||f.bot&&f.kits&&!f.wounded&&dist(f,q)<dist(p,q)-.1)))?.id;
+   }
+  }
+  const goal=p.wounded?s.refuge:players.find(q=>q.id===s.patient&&q.wounded&&q.alive);
+  const idle={mx:0,mz:0,yaw:p.yaw,pitch:0};
+  if(p.wounded&&(!goal||dist(p,goal)<.65||players.some(q=>q.healing===p.id)))return idle;
+  if(!goal)return;
+  const d=dist(p,goal);
+  if(!p.wounded&&d<1.85&&!this.walls.some(w=>this.rayBox(p.x,.45,p.z,goal.x-p.x,0,goal.z-p.z,w)<1)){
+   return {...idle,yaw:Math.atan2(goal.x-p.x,goal.z-p.z),slot:'kit',heal:true,crouch:true};
+  }
+  this.route(p,s,goal,clock);
+  while(s.route.length&&dist(p,s.route[0])<.48)s.route.shift();
+  const next=s.route[0]||goal;
+  return {...idle,mz:1,sprint:!p.wounded&&d>4,yaw:Math.atan2(next.x-p.x,next.z-p.z)};
+ }
  input(p,players,clock,dt){
   const s=this.state(p,clock);
+  const care=this.aid(p,s,players,clock);
+  if(care)return care;
   if(clock>=s.nextThink)this.decide(p,s,players,clock);
   if(clock-s.lastCheck>.95){
    if(s.desired&&Math.hypot(p.x-s.lastX,p.z-s.lastZ)<.28){s.nextPlan=0;s.route=[];if(!s.cover&&s.mode==='explore'){s.patrol=(s.patrol+1)%PATROL.length;s.goal=this.patrolGoal(p,s)}}

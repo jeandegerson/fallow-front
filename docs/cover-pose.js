@@ -105,6 +105,12 @@ export function updateCoverPose(p,walls,dt){
  }else if(p.coverDepth<.004&&p.coverRise<.004){p.coverId=-1;p.coverDepth=0;p.coverNX=0;p.coverNZ=0;}
 }
 export function avatarProfile(p){
+ if(p.wounded){
+  const x=Math.sin(p.yaw),z=Math.cos(p.yaw),y=p.y||0;
+  return {l:0,headX:.56*x,headZ:.56*z,torsoX:.2*x,torsoZ:.2*z,legX:-.4*x,legZ:-.4*z,
+   head:y+.34,torso:y+.24,legs:y+.15,headRadius:.19,torsoRadius:.26,legRadius:.2,armRadius:.14,armOffset:.26,
+   actionX:0,actionZ:0,actionHeight:y+.28,eyeHeight:y+.36,depth:0};
+ }
  const base=p.y||0,d=p.crouch?clamp(p.coverDepth||0):0,r=p.crouch?clamp(p.coverRise||0):0;
  return {...leanOffsets(p),head:(p.crouch?1.19-.56*d+.12*d*(1-d)+.46*r:1.65)+base,torso:(p.crouch?.82-.33*d+.31*r:1.13)+base,legs:(p.crouch?.35-.12*d+.13*r:.48)+base,
   headRadius:.245-.055*d,torsoRadius:.38-.11*d,legRadius:.32-.07*d,armRadius:.185-.025*d,armOffset:.35-.08*d,

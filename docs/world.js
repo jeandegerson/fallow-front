@@ -1,9 +1,9 @@
 import {faceGeometry,facePixels,shoulderSide} from './human-art.js?v=20';
 import {equipment} from './classes.js?v=18';
-import {avatarProfile} from './cover-pose.js?v=25';
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=27';
+import {avatarProfile} from './cover-pose.js?v=28';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=28';
 import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=17';
-import {blendPose,spring,twoBoneMid} from './presentation.js?v=27';
+import {blendPose,spring,twoBoneMid} from './presentation.js?v=28';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
 import {crouchGait} from './crouch-gait.js?v=14';
@@ -483,7 +483,11 @@ export class Field {
   const grenade=node(root,0,0,0);
   const shell=this.ball('held game grenade',0,0,0,.085,.12,.085,'helm0',false);shell.parent=grenade;
   const cap=box(grenade,0,.064,0,.040,.025,.043,'metal');grenade.setEnabled(false);
-  const ch={root,body,head,gun,grenade,boots,hands,garments,links,team,w,front,grip,phase:0,pace:0,duck:0,kick:0,weight:0,load:0}
+  const medical=node(root,0,0,0);
+  box(medical,0,0,0,.25,.17,.12,'canvas');
+  box(medical,0,.06,0,.26,.03,.13,'metal');
+  medical.setEnabled(false);
+  const ch={root,body,head,gun,grenade,medical,boots,hands,garments,links,team,w,front,grip,phase:0,pace:0,duck:0,kick:0,weight:0,load:0}
   this.characters.set(id,ch);return ch
  }
  skin(ch,j){
@@ -685,13 +689,38 @@ export class Field {
    const hint=spine.add(rotate(V(sign*(.25+.055*brace),.14+.075*c.weight,i?-.075:.16),upperQ.multiply(legQ(armAngles[i]*.22*carry))));
    const m=twoBoneMid(j[b],j[b+2],hint,.31,.295);j[b+1]=V(m.x,m.y,m.z);
   }
+  const kit=q.slot==='kit'&&!q.wounded;
+  if(kit){
+   const h=q.healing?.21+.04*Math.sin((q.visualClock||0)*9):.08;
+   for(const side of [-1,1]){
+    const k=side<0?3:6;
+    j[k+2]=pelvis.add(V(side*.14,.19-h,.39));
+    j[k+1]=pelvis.add(V(side*.28,.19,.14));
+   }
+  }
+  c.prone=blendPose(c.prone||0,Number(!!q.wounded),dt,7,6);
+  if(c.prone>.002){
+   const step=q.moving?Math.sin((q.visualClock||0)*6):0;
+   const low=[V(0,.34,.56),V(0,.28,.39),V(0,.18,-.06)];
+   for(const sign of [-1,1]){
+    const k=sign<0?3:6,t=sign*step;
+    low[k]=V(.19*sign,.27,.35);low[k+1]=V(.32*sign,.085,.43+t*.14);low[k+2]=V(.23*sign,.07,.7+t*.15);
+    low[k+6]=V(.11*sign,.17,-.09);low[k+7]=V(sign*(.22-.08*t),.12,-.41-.05*t);low[k+8]=V(sign*.15,.11,-.75-.09*t);
+   }
+   for(let i=0;i<15;i++)j[i]=B.Vector3.Lerp(j[i],low[i],c.prone);
+  }
   if(!c.j){c.j=j.map(v=>v.clone());c.vel=j.map(()=>V(0,0,0))}
   for(let i=0;i<15;i++){c.vel[i].copyFrom(j[i].subtract(c.j[i]).scale(1/dt));c.j[i].copyFrom(j[i])}
   this.skin(c,c.j);c.body.rotationQuaternion=upperQ;
-  gun.setEnabled(!grenadeSlot);c.grenade.setEnabled(grenadeSlot&&(q.grenadeCount??0)>0&&c.throwMotion<=0);c.grenade.position.copyFrom(j[8]);c.grenade.rotationQuaternion=c.hands[1].rotationQuaternion;
+  c.medical.setEnabled(kit&&q.kits>0);if(kit)c.medical.position.copyFrom(j[5].add(j[8]).scale(.5));
+  gun.setEnabled(!grenadeSlot&&!kit&&!q.wounded);c.grenade.setEnabled(grenadeSlot&&!q.wounded&&(q.grenadeCount??0)>0&&c.throwMotion<=0);c.grenade.position.copyFrom(j[8]);c.grenade.rotationQuaternion=c.hands[1].rotationQuaternion;
 
   c.head.rotationQuaternion=upperQ.multiply(B.Quaternion.RotationYawPitchRoll(-.08*localHitX*flinch,-q.pitch*.38-bodyPitch*(.20+.73*lowRun+.67*cover)+.11*recoil+.065*brace+.08*brake+.18*loading.inspect,-.12*localHitX*flinch+.36*sideLean));
   for(let i=0;i<2;i++)c.boots[i].rotationQuaternion=feet[i];
+  if(c.prone>.002){
+   c.body.rotationQuaternion=B.Quaternion.Slerp(upperQ,B.Quaternion.RotationAxis(B.Axis.X,1.35),c.prone);
+   c.head.rotationQuaternion=B.Quaternion.Slerp(c.head.rotationQuaternion,B.Quaternion.RotationAxis(B.Axis.X,.43),c.prone);
+  }
   c.vx=dx/dt;c.vz=dz/dt;
  }
  hit(e,source,target){
@@ -734,7 +763,7 @@ export class Field {
  remove(id){this.lastVisualShot?.delete(id);let ch=this.characters.get(id);if(ch){this.clearRig(ch);this.characters.delete(id)}}
  ragdoll(e,team){
   const ch=this.characters.get(e.id);if(!ch?.j)return
-  this.characters.delete(e.id);ch.gun.setEnabled(false);ch.grenade.setEnabled(false)
+  this.characters.delete(e.id);ch.medical.setEnabled(false);ch.gun.setEnabled(false);ch.grenade.setEnabled(false)
   const a=ch.root.rotation.y,cos=Math.cos(a),sin=Math.sin(a)
   const joints=ch.j.map((v,i)=>{let p=V(e.x+v.x*cos+v.z*sin,v.y+(e.y||0),e.z-v.x*sin+v.z*cos),u=ch.vel[i]
    return {p,old:p.subtract(V(ch.vx+u.x*cos+u.z*sin+e.dx*(e.blast?5:i===0?3.5:i<3?3.1:1.2),u.y+(e.blast?3.8:.32),ch.vz-u.x*sin+u.z*cos+e.dz*(e.blast?5:i===0?3.5:i<3?3.1:1.2)).scale(1/60))}})
@@ -813,7 +842,7 @@ export class Field {
  }
  stepEffects(dt){this.updateImpactBatch(dt);this.effects=this.effects.filter(e=>{e.life-=dt;if(e.life>0){if(e.kind==='smoke'){e.mesh.position.x+=e.dx*dt*.65;e.mesh.position.z+=e.dz*dt*.65;e.mesh.position.y+=dt*.74;e.mesh.scaling.addInPlace(V(dt*.9,dt*.75,dt*.9));}else if(e.kind==='burst')e.mesh.scaling.scaleInPlace(1+dt*7);return true;}e.mesh.dispose();return false})}
  view(p,yaw,pitch,aim,dt){this.zoom=(this.zoom||0)+(Number(aim)-(this.zoom||0))*(1-Math.exp(-dt*15))
- this.eye=(this.eye??1.68)+((p.crouch?1.19-.10*clamp(p.coverDepth||0,0,1)+.49*clamp(p.coverRise||0,0,1)+.09*clamp((Math.hypot(p.vx||0,p.vz||0)-2.05)/(CROUCH_RUN_SPEED-2.05),0,1):1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
+ this.eye=(this.eye??1.68)+((p.wounded?.75:p.crouch?1.19-.10*clamp(p.coverDepth||0,0,1)+.49*clamp(p.coverRise||0,0,1)+.09*clamp((Math.hypot(p.vx||0,p.vz||0)-2.05)/(CROUCH_RUN_SPEED-2.05),0,1):1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
  this.kickAge=(this.kickAge??1)+dt;
  const kick=(this.recoil||0)*Math.exp(-this.kickAge*10);
  pitch+=kick*Math.cos(this.kickAge*13);yaw+=kick*.16*Math.sin(this.kickAge*22);

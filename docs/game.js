@@ -1,10 +1,10 @@
 import {CLASSES,equipment,classId} from './classes.js?v=18';
-import {Field} from './world.js?v=27';
-import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=27';
-import {opponentInView} from './presentation.js?v=27';
-import {FieldSound} from './ambience.js?v=27';
+import {Field} from './world.js?v=28';
+import {patient,Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=28';
+import {opponentInView} from './presentation.js?v=28';
+import {FieldSound} from './ambience.js?v=28';
 import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=17';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=27';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=28';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -180,17 +180,22 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state
  else if(e.type==='throw'){field.throwGesture(e);if(e.id===selfId)ambience?.cue('gear',.32,0,1.1)}
  else if(e.type==='blast'){field.blast(e);const d=Math.hypot(e.x-viewPlayer.x,e.z-viewPlayer.z);if(d<58){const vol=Math.max(.05,1-d/58);if(!ambience?.recording('shot',vol*.8,0,0,.64))soundShot(vol*.28);ambience?.cue('thump',vol*.8,0,.66);if(d<14)field.recoil=.045*(1-d/14);}}
  else if(e.type==='hit'){const victim=incoming.get(e.id)||players.get(e.id);field.hit(e,incoming.get(e.by)||players.get(e.by),victim);if(victim){const d=Math.hypot(victim.x-viewPlayer.x,victim.z-viewPlayer.z);if(!ambience?.cue('thump',.31*Math.max(0,1-d/24),0,.84))impactSound(.15*Math.max(0,1-d/24))}if(e.by===selfId){$('hitmarker').dataset.region=e.region||'chest';$('hitmarker').style.opacity=1;setTimeout(()=>$('hitmarker').style.opacity=0,100);clickSound()}if(e.id===selfId){$('damage').style.opacity=.65;setTimeout(()=>$('damage').style.opacity=0,160)}}
+ else if(e.type==='revive'&&(e.id===selfId||e.by===selfId))toast(e.id===selfId?'Back on your feet':'Ally treated');
+ else if(e.type==='wound'&&e.id===selfId)toast('Wounded · Crawl to safety and wait for aid');
  else if(e.type==='down'){let target=incoming.get(e.id)||players.get(e.id),killer=incoming.get(e.by)||players.get(e.by);field.ragdoll(e,target?.team||0);feed(killer?.name||'Soldier',target?.name||'Soldier');}
  else if(e.type==='reload'){/* recorded Foley is synchronized by the actor animation */}
  else if(e.type==='reset'){field.reset();$('feed').replaceChildren();wasAlive=false}
  }
- if(switchPending&&(p.throwConsumed||0)>=throwSeq){slot='rifle';switchPending=false;}wasAlive=p.alive;players=incoming;field.syncThrowables(s.grenades||[]);
- $('score0').textContent=s.score[0];$('score1').textContent=s.score[1];$('clock').textContent=formatTime(s.round);$('teamname').textContent=p.team?'EMBER':'ABLE';$('playername').textContent=p.name.toUpperCase()+' · '+classId(p.classId).toUpperCase();updateSlotHUD(p);$('health').textContent=p.hp;$('healthfill').style.width=p.hp+'%';$('hint').textContent=p.reloadUntil?'RELOADING…':p.ammo===0?'OUT OF AMMO · R RELOAD':crouch?'CROUCHED · C STAND':'R RELOAD · C CROUCH';
+ if(p.wounded||players.get(selfId)?.wounded&&!p.wounded){
+  slot='rifle';aim=crouch=fire=reload=switchPending=false;tapUntil=throwHeldAt=0;
+ }
+ if(switchPending&&(p.throwConsumed||0)>=throwSeq){slot='kit';switchPending=false;}wasAlive=p.alive;players=incoming;field.syncThrowables(s.grenades||[]);
+ $('aidHint').hidden=false; $('score0').textContent=s.score[0];$('score1').textContent=s.score[1];$('clock').textContent=formatTime(s.round);$('teamname').textContent=p.team?'EMBER':'ABLE';$('playername').textContent=p.name.toUpperCase()+' · '+classId(p.classId).toUpperCase();updateSlotHUD(p);$('health').textContent=p.hp;$('healthfill').style.width=p.hp+'%';$('hint').textContent=p.wounded||slot==='kit'?'':p.reloadUntil?'RELOADING…':p.ammo===0?'OUT OF AMMO · R RELOAD':crouch?'CROUCHED · C STAND':'R RELOAD · C CROUCH';
  if(s.over){$('announcement').hidden=false;$('announceTitle').textContent=s.score[0]===s.score[1]?'DRAW':(s.score[p.team]>s.score[1-p.team]?'VICTORY':'DEFEAT');$('announceSub').textContent='Next round in a moment.'}else if(!p.alive){$('announcement').hidden=false;$('announceTitle').textContent='DOWN';$('announceSub').textContent='Reinforcements in '+Math.max(1,Math.ceil(p.respawnAt-s.clock))+'s'}else $('announcement').hidden=true;
  if(scoreOpen)drawScores();drawMap(p);
 }
 function feed(a,b){let row=document.createElement('div');row.className='feedline';row.append(document.createTextNode(a+'  ›  '));let x=document.createElement('span');x.textContent=b;row.append(x);$('feed').prepend(row);while($('feed').children.length>4)$('feed').lastElementChild.remove();setTimeout(()=>row.remove(),5500)}
-function drawMap(p){let c=$('map').getContext('2d'),w=154,k=1.04,fn=(x,z)=>[77+x*k,77-z*k];c.clearRect(0,0,w,w);c.fillStyle='#202c22d9';c.fillRect(0,0,w,w);c.strokeStyle='#b4b19b3e';c.lineWidth=7;c.beginPath();c.moveTo(77,10);c.lineTo(77,144);c.moveTo(9,77);c.lineTo(145,77);c.stroke();c.fillStyle='#b5b7a36b';for(let o of WALLS){let [x,z]=fn(o.x-o.w/2,o.z+o.d/2);c.fillRect(x,z,Math.max(1,o.w*k),Math.max(1,o.d*k))}for(let q of players.values()){if(!q.alive||q.team!==p.team||q.id===p.id)continue;let [x,z]=fn(q.x,q.z);c.fillStyle='#98b6a0';c.beginPath();c.arc(x,z,2.1,0,Math.PI*2);c.fill()}let [x,z]=fn(p.x,p.z);c.save();c.translate(x,z);c.rotate(yaw);c.fillStyle='#f7ead0';c.beginPath();c.moveTo(0,-6);c.lineTo(4,4);c.lineTo(0,2);c.lineTo(-4,4);c.closePath();c.fill();c.restore()}
+function drawMap(p){let c=$('map').getContext('2d'),w=154,k=1.04,fn=(x,z)=>[77+x*k,77-z*k];c.clearRect(0,0,w,w);c.fillStyle='#202c22d9';c.fillRect(0,0,w,w);c.strokeStyle='#b4b19b3e';c.lineWidth=7;c.beginPath();c.moveTo(77,10);c.lineTo(77,144);c.moveTo(9,77);c.lineTo(145,77);c.stroke();c.fillStyle='#b5b7a36b';for(let o of WALLS){let [x,z]=fn(o.x-o.w/2,o.z+o.d/2);c.fillRect(x,z,Math.max(1,o.w*k),Math.max(1,o.d*k))}for(let q of players.values()){if(!q.alive||q.team!==p.team||q.id===p.id)continue;let [x,z]=fn(q.x,q.z);if(q.wounded){c.fillStyle='#ffd18a';c.fillRect(x-5,z-1,10,3);c.fillRect(x-1,z-5,3,10);continue}c.fillStyle='#98b6a0';c.beginPath();c.arc(x,z,2.1,0,Math.PI*2);c.fill()}let [x,z]=fn(p.x,p.z);c.save();c.translate(x,z);c.rotate(yaw);c.fillStyle='#f7ead0';c.beginPath();c.moveTo(0,-6);c.lineTo(4,4);c.lineTo(0,2);c.lineTo(-4,4);c.closePath();c.fill();c.restore()}
 function drawScores(){let div=$('scores');div.replaceChildren();let t=document.createElement('table'),head=document.createElement('tr');for(let s of ['CALLSIGN','TEAM','SCORE','DOWN']){let h=document.createElement('th');h.textContent=s;head.append(h)}t.append(head);for(let p of [...players.values()].sort((a,b)=>a.team-b.team||b.kills-a.kills)){let tr=document.createElement('tr');tr.className='t'+p.team;for(let s of [p.name+(p.bot?' [AI]':p.id===selfId?' (YOU)':''),p.team?'EMBER':'ABLE',p.kills,p.deaths]){let td=document.createElement('td');td.textContent=s;tr.append(td)}t.append(tr)}div.append(t)}
 function toggleScores(on){if(mode==='menu')return;if(on)clearStick();scoreOpen=on;$('scoreboard').hidden=!on;if(on)drawScores()}
 function pauseGame(){ambience?.weather(viewPlayer,true);if(mode==='menu')return;paused=true;resetInput();$('pausemenu').hidden=false;$('pausedesc').textContent=mode==='online'?'The room continues while you are paused.':'Practice is paused.';if(document.pointerLockElement)document.exitPointerLock()}
@@ -198,14 +203,33 @@ function resume(){paused=false;$('pausemenu').hidden=true;audioStart();pointer()
 let tapUntil=0,stickX=0,stickZ=0,lookX=0,lookY=0;function aimDelta(dx,dy){if(paused||mode==='menu')return;let sense=aim?.0018:.0027;if(touch)sense=aim?.0035:.005; if(touch){lookX+=dx*sense;lookY+=dy*sense;return}yaw+=dx*sense;yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));pitch=clamp(pitch-dy*sense,-.76,.72)}
 function updateSlotHUD(p){
  if(!p)return;
+ const kit=slot==='kit';
+ for(const id of ['aim','reload','jump','crouch','fire'])$(id).hidden=!!p.wounded||(kit&&['aim','reload'].includes(id));
+ $('slot').disabled=!!p.wounded;
+ if(p.wounded||kit){
+  const healing=[...players.values()].find(q=>q.healing===p.id);
+  const ally=kit&&patient(p,players.values());
+  $('weaponname').textContent=p.wounded?'WOUNDED':'FIELD KIT';
+  $('ammo').textContent=p.wounded?'':String(p.kits);
+  $('reservewrap').hidden=true;$('throwcharge').hidden=true;
+  $('slotlabel').textContent=p.wounded?(healing?'TREATMENT '+Math.floor(healing.progress/3*100)+'%':'CRAWL · WAIT FOR AID'):'SWITCH · RIFLE';
+  $('fire').textContent=p.progress?Math.ceil(3-p.progress)+'s':'HEAL';
+  $('fire').disabled=!p.kits;if(!p.kits)fire=false;
+  $('fire').classList.remove('throwing');
+  $('aidHint').textContent=p.wounded?'':!p.kits?'Kit used':p.progress?'Treating '+(players.get(p.healing)?.name||'ally')+' · '+Math.floor(p.progress/3*100)+'%':ally?'Hold fire to heal '+ally.name:'Move close to a wounded ally';
+  return;
+ }
+ $('fire').disabled=false;$('aidHint').textContent='';
  const grenade=slot==='grenade',count=p.grenadeCount??0;
  $('weaponname').textContent=grenade?'GRENADE':equipment(p).name.toUpperCase();
  $('ammo').textContent=grenade?String(count):String(p.ammo).padStart(2,'0');$('reservewrap').hidden=grenade;$('reserve').textContent=p.reserve;
- $('slotlabel').textContent=grenade?'SWITCH · RIFLE':'SWITCH · GRENADE ×'+count;
+ $('slotlabel').textContent=grenade?'SWITCH · KIT ×'+p.kits:'SWITCH · GRENADE ×'+count;
  $('throwcharge').hidden=!grenade;$('fire').textContent=grenade?'THROW':'FIRE';$('fire').classList.toggle('throwing',grenade);
 }
-function switchSlot(){if(mode==='menu'||paused||!viewPlayer?.alive||fire)return;if(slot==='grenade'&&throwSeq>(viewPlayer.throwConsumed||0)){switchPending=true;return;}slot=slot==='rifle'?'grenade':'rifle';throwHeldAt=0;tapUntil=0;reload=false;if(slot==='grenade'){aim=false;$('aim').classList.remove('active');toast('Hold Throw, then release. Tap item panel to switch.')}updateSlotHUD(viewPlayer);}
+function switchSlot(){if(mode==='menu'||paused||!viewPlayer?.alive||viewPlayer.wounded||fire)return;if(slot==='grenade'&&throwSeq>(viewPlayer.throwConsumed||0)){switchPending=true;return;}slot=slot==='rifle'?'grenade':slot==='grenade'?'kit':'rifle';throwHeldAt=0;tapUntil=0;reload=false;if(slot==='grenade'){aim=false;$('aim').classList.remove('active');toast('Hold Throw, then release. Tap item panel to switch.')}updateSlotHUD(viewPlayer);}
 function startTrigger(){
+ if(viewPlayer?.wounded||slot==='kit'&&!viewPlayer?.kits)return;
+ if(slot==='kit'){fire=true;return}
  fire=true;
  if(slot==='grenade'){throwHeldAt=performance.now();tapUntil=0;}
  else{fireSeq++;tapUntil=performance.now()+(equipment(viewPlayer).kind==='compact'?85:260);}
@@ -216,6 +240,8 @@ function endTrigger(commit=true){
  fire=false;
 }
 function currentInput(p){let x=stickX+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=stickZ+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
+ if(p.wounded||slot==='kit')aim=false;
+ if(p.wounded){crouch=reload=fire=sprint=false;tapUntil=0}
  const trigger=!paused&&slot==='rifle'&&(fire||performance.now()<tapUntil)
  if(trigger)sprint=false;
  const analog=touch&&!sprint&&Math.hypot(stickX,stickZ)>.0001&&!aim
@@ -225,7 +251,7 @@ function currentInput(p){let x=stickX+(keys.has('KeyD')||keys.has('ArrowRight')?
  if(analog){const ratio=Math.min(1,speed/(autoRun?max:base));x*=ratio;z*=ratio}
  let a=slot==='rifle'&&(trigger||aim)?field.aim(p,yaw,pitch):{yaw,pitch}; // camera-center aim; the server owns all damage and wall tests.
  // Align shooting to the shoulder camera. Movement is still directed by the camera heading.
- return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&!trigger&&!fire&&(autoRun||sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim:aim&&!(equipment(p).scope&&p.reloadUntil),slot,throwing:!paused&&slot==='grenade'&&fire,throwToken:throwSeq,fire:trigger,fireToken:fireSeq,reload:!paused&&slot==='rifle'&&reload,jump:paused?0:jumpSeq}}
+ return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&!trigger&&!fire&&(autoRun||sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim:aim&&!(equipment(p).scope&&p.reloadUntil),slot,heal:!paused&&slot==='kit'&&fire,throwing:!paused&&slot==='grenade'&&fire,throwToken:throwSeq,fire:trigger,fireToken:fireSeq,reload:!paused&&slot==='rifle'&&reload,jump:paused?0:jumpSeq}}
 let previousFrame=0,nextFrame=0,slowFrames=0,qualityAt=0
 function loop(){
  const now=performance.now()
@@ -258,7 +284,7 @@ function loop(){
 if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&(actor.reloadUntil||actor.ammo===equipment(actor).capacity||actor.reserve===0))reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)
  const error=Math.hypot(correctionX,correctionZ),slack=Math.hypot(p.vx||0,p.vz||0)>.12?.38:.025
  if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;
- if(!blocked(p.x+correctionX*k,p.z))p.x+=correctionX*k;if(!blocked(p.x,p.z+correctionZ*k))p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.fire!==loop.trigger||input.fireToken!==loop.fireToken||input.jump!==loop.jump||input.throwToken!==loop.throwToken||input.slot!==loop.slot||input.throwing!==loop.throwing)&&socket?.readyState===WebSocket.OPEN){loop.trigger=input.fire;loop.fireToken=input.fireToken;loop.jump=input.jump;loop.throwToken=input.throwToken;loop.slot=input.slot;loop.throwing=input.throwing;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
+ if(!blocked(p.x+correctionX*k,p.z))p.x+=correctionX*k;if(!blocked(p.x,p.z+correctionZ*k))p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.heal!==loop.heal||input.fire!==loop.trigger||input.fireToken!==loop.fireToken||input.jump!==loop.jump||input.throwToken!==loop.throwToken||input.slot!==loop.slot||input.throwing!==loop.throwing)&&socket?.readyState===WebSocket.OPEN){loop.heal=input.heal;loop.trigger=input.fire;loop.fireToken=input.fireToken;loop.jump=input.jump;loop.throwToken=input.throwToken;loop.slot=input.slot;loop.throwing=input.throwing;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
  field.view({...viewPlayer,slot},yaw,pitch,aim&&!(equipment(p).scope&&p.reloadUntil),dt); }else{field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
  // A local animation cue, evaluated at 10 Hz to avoid additional per-frame work.
  // It neither moves the camera nor changes the actual aim/fire inputs.
@@ -272,7 +298,7 @@ if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=n
  }else field.pose(visual,dt,q.id===selfId);if(!paused)ambience?.actor(visual,field.characters.get(q.id),p,yaw)}
  ambience?.weather(p,paused);if(frame%60===0)ambience?.prune(players);
  field.stepRags(dt);field.stepEffects(dt);field.stepThrowables(dt);$('coverstate').hidden=!(p.coverNearby||p.coverLeanActive||(crouch&&p.coverDepth>.08));$('coverstate').textContent=aim?'COVER · LEAN':'COVER · AIM';$('throwcharge').firstElementChild.style.width=(slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1)*100:0)+'%';const scoped=slot==='rifle'&&equipment(p).scope&&!p.reloadUntil&&aim&&p.alive&&!paused;
- $('scope').hidden=!scoped;const own=field.characters.get(selfId);if(own)own.root.setEnabled(!scoped);$('crosshair').style.opacity=p.alive&&!paused?(aim?'1':'.45'):'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (clamp(gameSpread(p,aim)/.014,.43,2.5)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
+ $('aidHint').hidden=paused||!p.alive; $('scope').hidden=!scoped;const own=field.characters.get(selfId);if(own)own.root.setEnabled(!scoped);$('crosshair').style.opacity=p.alive&&!p.wounded&&slot!=='kit'&&!paused?(aim?'1':'.45'):'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (clamp(gameSpread(p,aim)/.014,.43,2.5)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
  }
  field.stepWeather?.(now/1000,viewPlayer);field.scene.render();frame++;
 }
@@ -379,9 +405,9 @@ fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(fireId!==nul
 fireButton.addEventListener('pointermove',e=>{if(fireId!==e.pointerId)return;if(lookId===null)aimDelta(e.clientX-fx,e.clientY-fy);fx=e.clientX;fy=e.clientY});
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])fireButton.addEventListener(ev,e=>{if(e.pointerId!==fireId)return;fireId=null;endTrigger(ev==='pointerup');fireButton.classList.remove('active');if(ev!=='pointerup')tapUntil=0});
 function action(id,fn){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();if(paused||mode==='menu')return;fn()});b.addEventListener('click',e=>{if(e.detail===0&&!paused&&mode!=='menu')fn()})}
-function requestJump(){if(paused||mode==='menu'||!viewPlayer?.alive||viewPlayer.y>.02||viewPlayer.vy>.1)return;crouch=false;$('crouch').classList.remove('active');jumpSeq++}
+function requestJump(){if(paused||mode==='menu'||!viewPlayer?.alive||viewPlayer.wounded||viewPlayer.y>.02||viewPlayer.vy>.1)return;crouch=false;$('crouch').classList.remove('active');jumpSeq++}
 action('jump',requestJump);action('slot',switchSlot);
-action('aim',()=>{aim=!aim;$('aim').classList.toggle('active',aim)});action('crouch',()=>{if(viewPlayer?.y>.02||viewPlayer?.vy>.1)return;crouch=!crouch;$('crouch').classList.toggle('active',crouch)});action('reload',()=>{reload=true;audioStart()});
+action('aim',()=>{aim=!aim;$('aim').classList.toggle('active',aim)});action('crouch',()=>{if(viewPlayer?.wounded||viewPlayer?.y>.02||viewPlayer?.vy>.1)return;crouch=!crouch;$('crouch').classList.toggle('active',crouch)});action('reload',()=>{reload=true;audioStart()});
 if(window.BABYLON){$('practice').disabled=$('browse').disabled=false;status('Ready.')}else status('The 3D engine could not load. Refresh to try again.',true)
 
 document.body.classList.toggle('touch',touch)

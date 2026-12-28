@@ -24,7 +24,7 @@
       <div id="status" role="status">Preparing menu…</div>
     </div>
   </div>
-  <footer class="menu-footer"><span>Field Build 27</span><button class="musicSwitch">Music · On</button><a href="audio-credits.md" target="_blank" rel="noopener">Sound credits</a></footer>
+  <footer class="menu-footer"><span>Field Build 28</span><button class="musicSwitch">Music · On</button><a href="audio-credits.md" target="_blank" rel="noopener">Sound credits</a></footer>
 </main>
 <section hidden id="rooms" aria-label="Multiplayer lobby">
  <div class="roster">
@@ -49,15 +49,15 @@
  <div id="hitmarker">×</div><div id="damage"></div>
  <div class="bottomleft"><div class="identity"><span id="teamname">ABLE</span> / <span id="playername">RIFLEMAN</span></div><div class="healthbar"><i id="healthfill"></i></div><span class="hp" id="health">100</span><span id="coverstate" hidden>COVER</span></div>
  <div id="minimap"><canvas id="map" width="154" height="154"></canvas><span>N</span></div>
- <button class="bottomright" id="slot" aria-label="Switch between rifle and grenade"><span class="weapon" id="weaponname">SERVICE RIFLE</span><span class="ammoline"><b id="ammo">08</b><span id="reservewrap"> / <span id="reserve">48</span></span></span><span id="slotlabel">SWITCH · GRENADE ×2</span><span id="throwcharge" hidden><i></i></span><span class="hint" id="hint">R RELOAD · C CROUCH</span></button>
- <div id="touchui"><div id="joystick"><i></i></div><div id="lookpad"></div><div class="touchbuttons"><button id="aim">AIM</button><button id="fire">FIRE</button><button id="reload">R</button><button id="jump">JUMP</button><button id="crouch">CROUCH</button></div></div>
+ <button class="bottomright" id="slot" aria-label="Switch rifle, grenade and field kit"><span class="weapon" id="weaponname">SERVICE RIFLE</span><span class="ammoline"><b id="ammo">08</b><span id="reservewrap"> / <span id="reserve">48</span></span></span><span id="slotlabel">SWITCH · GRENADE ×2</span><span id="throwcharge" hidden><i></i></span><span class="hint" id="hint">R RELOAD · C CROUCH</span></button>
+ <div id="aidHint" role="status" style="position:absolute;top:24%;width:100%;text-align:center;color:#ffe4ac;text-shadow:0 1px 3px black;font:16px Georgia;pointer-events:none"></div><div id="touchui"><div id="joystick"><i></i></div><div id="lookpad"></div><div class="touchbuttons"><button id="aim">AIM</button><button id="fire">FIRE</button><button id="reload">R</button><button id="jump">JUMP</button><button id="crouch">CROUCH</button></div></div>
  <div id="announcement" hidden><div id="announceTitle">DOWN</div><small id="announceSub">Reinforcements arriving…</small></div>
  <div id="scoreboard" hidden><div class="scorecard"><h2>FIELD REPORT</h2><div id="scores"></div></div></div>
- <div id="pausemenu" hidden><div class="pausecard"><h2>Paused</h2><p id="pausedesc">Click resume to return to the battlefield.</p><button id="resume" class="primary">Resume</button><button class="musicSwitch secondary">Music · On</button><button id="leave" class="secondary">Leave match</button><div class="controlnote">WASD MOVE · MOUSE LOOK · LMB FIRE · RMB AIM · SHIFT RUN · SPACE JUMP · C CROUCH · R RELOAD · Q SWITCH ITEM · TAB REPORT</div></div></div>
+ <div id="pausemenu" hidden><div class="pausecard"><h2>Paused</h2><p id="pausedesc">Click resume to return to the battlefield.</p><button id="resume" class="primary">Resume</button><button class="musicSwitch secondary">Music · On</button><button id="leave" class="secondary">Leave match</button><div class="controlnote">WASD MOVE · MOUSE LOOK · LMB FIRE · RMB AIM · SHIFT RUN · SPACE JUMP · C CROUCH · R RELOAD · Q SWITCH ITEM · HOLD FIRE TO HEAL · TAB REPORT</div></div></div>
  <div id="toast" role="status"></div>
 </div>
 <button id="wide">Full screen</button><div id="rotate">Turn your device sideways to play</div><button id="tip" hidden>For full screen, open this page in Safari, tap Share → Add to Home Screen, then launch Rifleman at the Front from its icon. Tap to dismiss.</button><noscript>This game requires JavaScript and WebGL.</noscript>
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
-<script type="module" src="game.js?v=27"></script>
+<script type="module" src="game.js?v=28"></script>
 </body>
 </html>
