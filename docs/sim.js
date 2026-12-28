@@ -1,8 +1,9 @@
-import {transportInput,fleet,drive,leave,hitCar,damage} from './jeep.js?v=34';
+import {beginStumble} from './life-motion.js?v=35';
+import {transportInput,fleet,drive,leave,hitCar,damage} from './jeep.js?v=35';
 import {depots,withinSupply} from './supply.js';
 import {THROWABLE_COUNT,chargeFraction,newThrowable,advanceThrowable,virtualBlastHP} from './throwable-game.js?v=21';
 import {equipment,classId,botClass,loadout} from './classes.js?v=18';
-import {BotBrains} from './bot.js?v=34';
+import {BotBrains} from './bot.js?v=35';
 import {updateCoverPose,avatarProfile,coverLeanInput} from './cover-pose.js?v=28';
 // Shared game rules: browser practice and authoritative multiplayer server.
 export const WORLD={x:62,z:56};
@@ -36,7 +37,13 @@ const SPAWNS=[[[0,-47],[-9,-44],[9,-44],[-16,-48],[17,-48]],[[0,47],[9,44],[-9,4
 export function spawn(team,index=0){let [x,z]=SPAWNS[team][index%5];return{x,z,yaw:team===0?0:Math.PI}}
 export function blocked(x,z,r=.36,walls=WALLS){return Math.abs(x)>WORLD.x-r||Math.abs(z)>WORLD.z-r||walls.some(o=>x>o.x-o.w/2-r&&x<o.x+o.w/2+r&&z>o.z-o.d/2-r&&z<o.z+o.d/2+r)}
 export function move(p,dt,walls=WALLS){let i=p.input;if(!p.alive||!i||p.car!=null)return;
- if(p.wounded)i={mx:i.mx,mz:i.mz,yaw:i.yaw,heading:i.heading,pitch:i.pitch};
+ if(p.wounded){p.tripLeft=0;i={mx:i.mx,mz:i.mz,yaw:i.yaw,heading:i.heading,pitch:i.pitch};}
+ if(p.tripLeft>0){
+  p.tripLeft=Math.max(0,p.tripLeft-dt);
+  p.jumpToken=Math.max(p.jumpToken||0,i.jump||0);
+  // Keep existing movement collision/inertia; no separate teleport or physics body.
+  i={mx:0,mz:0,yaw:p.tripYaw,pitch:p.pitch};
+ }
 
  let x=clamp(i.mx||0,-1,1),z=clamp(i.mz||0,-1,1),m=Math.max(1,mag(x,z));
  p.yaw=Number.isFinite(i.yaw)?i.yaw:p.yaw;p.pitch=clamp(i.pitch||0,-.9,.9);
@@ -123,7 +130,7 @@ export function patient(p,players,walls=WALLS){
  return best;
 }
 const medical=()=>({wounded:false,kits:1,healing:null,progress:0});
-export function player(id,name,team,index=0,bot=false,role='rifleman'){const c=classId(role);return{id,name,team,classId:c,...spawn(team,index),pitch:0,hp:100,...medical(),alive:true,...loadout({team,classId:c}),slot:'rifle',grenadeCount:THROWABLE_COUNT,throwStart:null,throwCharge:0,throwConsumed:0,kills:0,deaths:0,bot,input:{},nextFire:0,fireConsumed:0,cycleUntil:0,reloadUntil:0,respawnAt:0,invuln:0,moving:false,vx:0,vz:0,y:0,vy:0,jumpToken:0,helmet:true,coverDepth:0,coverRise:0,coverLean:0,coverLeanActive:false,coverNearby:false,coverId:-1,coverNX:0,coverNZ:0}}
+export function player(id,name,team,index=0,bot=false,role='rifleman'){const c=classId(role);return{id,name,team,classId:c,...spawn(team,index),pitch:0,hp:100,...medical(),alive:true,...loadout({team,classId:c}),slot:'rifle',grenadeCount:THROWABLE_COUNT,throwStart:null,throwCharge:0,throwConsumed:0,kills:0,deaths:0,bot,input:{},nextFire:0,fireConsumed:0,cycleUntil:0,reloadUntil:0,respawnAt:0,invuln:0,moving:false,vx:0,vz:0,y:0,vy:0,jumpToken:0,helmet:true,coverDepth:0,coverRise:0,coverLean:0,coverLeanActive:false,coverNearby:false,coverId:-1,coverNX:0,coverNZ:0,tripLeft:0,tripSerial:0,tripYaw:0,tripSide:1}}
 export class Match {
  constructor(code,rng=Math.random,vehicles=false){this.vehicles=vehicles;this.rng=rng;this.resetCover();this.code=code;this.players=new Map;this.events=[];this.cars=this.vehicles?fleet():[];this.grenades=[];this.throwSerial=0;this.clock=0;this.score=[0,0];}
  add(id,name,bot=false,team=null,role=null){if(team!==0&&team!==1){let counts=[0,0];for(let p of this.players.values())counts[p.team]++;team=counts[0]<=counts[1]?0:1}let index=[...this.players.values()].filter(q=>q.team===team).length;let p=player(id,name,team,this.players.size,bot,role??(bot?botClass(index):'rifleman'));p.invuln=this.clock+1.7;this.players.set(id,p);return p}
@@ -145,7 +152,7 @@ export class Match {
  tick(dt){this.clock+=dt;
  drive(this,dt,this.block,this.obstacles);
  for(let p of this.players.values()){
- if(!p.alive){if(this.clock>=p.respawnAt){Object.assign(p,spawn(p.team,Math.floor(this.rng()*5)),{hp:100,...medical(),alive:true,...loadout(p),grenadeCount:THROWABLE_COUNT,slot:'rifle',throwStart:null,throwCharge:0,nextFire:0,cycleUntil:0,reloadUntil:0,invuln:this.clock+2,pitch:0,input:{},moving:false,vx:0,vz:0,y:0,vy:0,coverDepth:0,coverRise:0,coverLean:0,coverLeanActive:false,coverNearby:false,coverId:-1,coverNX:0,coverNZ:0});this.brains.reset(p.id);this.events.push({type:'spawn',id:p.id})}continue}
+ if(!p.alive){if(this.clock>=p.respawnAt){Object.assign(p,spawn(p.team,Math.floor(this.rng()*5)),{hp:100,...medical(),alive:true,...loadout(p),grenadeCount:THROWABLE_COUNT,slot:'rifle',throwStart:null,throwCharge:0,nextFire:0,cycleUntil:0,reloadUntil:0,invuln:this.clock+2,pitch:0,input:{},moving:false,vx:0,vz:0,y:0,vy:0,coverDepth:0,coverRise:0,coverLean:0,coverLeanActive:false,coverNearby:false,coverId:-1,coverNX:0,coverNZ:0,tripLeft:0});this.brains.reset(p.id);this.events.push({type:'spawn',id:p.id})}continue}
  if(p.stunned>this.clock)continue;
  if(p.seat===0){
   if(p.reloadUntil&&this.clock>=p.reloadUntil)p.reloadUntil=0;
@@ -155,6 +162,11 @@ export class Match {
  if(p.car==null)move(p,dt,this.walls);
  else{p.input={...p.input,slot:'rifle',throwToken:0,heal:false};p.pitch=p.input.pitch||0;p.aim=!!p.input.aim;p.yaw=p.input.yaw??p.yaw}
  if(p.wounded){p.slot='wounded';continue}
+ if(p.tripLeft>0){
+  p.fireConsumed=Math.max(p.fireConsumed||0,p.input.fireToken||0);
+  p.throwConsumed=Math.max(p.throwConsumed||0,p.input.throwToken||0);
+  p.healing=null;p.progress=0;continue;
+ }
  if(p.car==null&&withinSupply(p)&&p.reserve<equipment(p).reserve){
   p.reserve=equipment(p).reserve;
   if(!p.atDepot)this.events.push({type:'resupply',id:p.id});
@@ -189,12 +201,14 @@ export class Match {
  if(p.slot==='rifle'&&p.input.fire&&(w.kind==='compact'||!p.input.fireToken||p.input.fireToken>(p.fireConsumed||0))&&p.ammo>0&&!p.reloadUntil&&!p.sprint&&this.clock>=p.nextFire){p.fireConsumed=p.input.fireToken||0;p.nextFire=(w.kind==='compact'?Math.max(this.clock-dt,p.nextFire):this.clock)+w.interval;if(w.kind==='bolt')p.cycleUntil=p.nextFire;p.ammo--;let r=virtualShot(p,this.players.values(),this.rng,this.walls);hitCar(this,p,r,rayBox,this.block);this.events.push({type:'shot',id:p.id,weapon:w.id,from:[r.ox,r.oy,r.oz],to:[r.x,r.y,r.z]});
  if(r.hit&&r.hit.invuln<=this.clock){let q=r.hit;const fatal=r.region==='head'||r.critical;
  const damage=q.wounded?(fatal?40:20):(HIT_DAMAGE[r.region]||HIT_DAMAGE.chest);
- q.progress=0;q.healing=null;q.hp=Math.max(0,q.hp-damage);this.events.push({type:'hit',id:q.id,by:p.id,hp:q.hp,region:r.region,damage,point:[r.x,r.y,r.z]});
+ q.progress=0;q.healing=null;q.hp=Math.max(0,q.hp-damage);const impact={type:'hit',id:q.id,by:p.id,hp:q.hp,region:r.region,damage,point:[r.x,r.y,r.z]};
+ this.events.push(impact);
+ if(beginStumble(q,impact,this.rng)){q.tripUntil=this.clock+q.tripLeft;this.events.push({type:'stumble',id:q.id,serial:q.tripSerial});}
  if(!q.hp&&!q.wounded&&!fatal){
  const fall={type:'wound',id:q.id,by:p.id,dx:r.dx,dz:r.dz,x:q.x,z:q.z,y:q.y,vx:q.vx,vz:q.vz,region:r.region,point:[r.x,r.y,r.z]};
- Object.assign(q,{wounded:true,hp:40,slot:'wounded',aim:false,crouch:false,sprint:false,vx:0,vz:0,reloadUntil:0,cycleUntil:0,throwStart:null,throwCharge:0,coverLean:0,coverRise:0,coverDepth:0,input:{}});
+ Object.assign(q,{wounded:true,tripLeft:0,hp:40,slot:'wounded',aim:false,crouch:false,sprint:false,vx:0,vz:0,reloadUntil:0,cycleUntil:0,throwStart:null,throwCharge:0,coverLean:0,coverRise:0,coverDepth:0,input:{}});
  this.brains.reset(q.id);this.events.push(fall);
- }else if(q.hp===0){q.wounded=false;q.alive=false;q.moving=false;q.vx=q.vz=q.vy=0;q.deaths++;q.respawnAt=this.clock+4;p.kills++;this.score[p.team]++;this.events.push({type:'down',id:q.id,by:p.id,x:q.x,y:q.y||0,z:q.z,yaw:q.yaw,dx:r.dx,dz:r.dz})}}}
+ }else if(q.hp===0){q.wounded=false;q.tripLeft=0;q.alive=false;q.moving=false;q.vx=q.vz=q.vy=0;q.deaths++;q.respawnAt=this.clock+4;p.kills++;this.score[p.team]++;this.events.push({type:'down',id:q.id,by:p.id,x:q.x,y:q.y||0,z:q.z,yaw:q.yaw,dx:r.dx,dz:r.dz})}}}
  }
  this.updateThrowables();for(const p of this.players.values())if(p.car!=null&&(!p.alive||p.wounded))this.unseat(p.id);
  }
@@ -212,7 +226,7 @@ export class Match {
     const damage=virtualBlastHP(dist);if(!damage)continue;
     if(dist>.001&&this.walls.some(w=>rayBox(g.x,g.y,g.z,dx/dist,dy/dist,dz/dist,w)<dist-.12))continue;
     q.hp=Math.max(0,q.hp-damage);this.events.push({type:'hit',id:q.id,by:g.owner,hp:q.hp,region:'blast',damage,point:[q.x,(q.y||0)+.8,q.z]});
-    if(q.hp===0){q.wounded=false;q.healing=null;q.alive=false;q.moving=false;q.vx=q.vz=q.vy=0;q.deaths++;q.respawnAt=this.clock+4;q.throwStart=null;q.throwCharge=0;
+    if(q.hp===0){q.wounded=false;q.tripLeft=0;q.healing=null;q.alive=false;q.moving=false;q.vx=q.vz=q.vy=0;q.deaths++;q.respawnAt=this.clock+4;q.throwStart=null;q.throwCharge=0;
      if(owner&&owner.id!==q.id){owner.kills++;this.score[owner.team]++;}
      const n=Math.hypot(dx,dz)||1;this.events.push({type:'down',id:q.id,by:g.owner,x:q.x,y:q.y||0,z:q.z,yaw:q.yaw,dx:dx/n,dz:dz/n,blast:true,fragment:damage===100&&dist<1.4});
     }

@@ -1,13 +1,13 @@
-import {nearby,seat as carSeat} from './jeep.js?v=34';
-import {motors,silence} from './motor.js?v=34';
+import {nearby,seat as carSeat} from './jeep.js?v=35';
+import {motors,silence} from './motor.js?v=35';
 import {depots} from './supply.js';
 import {CLASSES,equipment,classId} from './classes.js?v=18';
-import {Field} from './world.js?v=34';
-import {remainingWalls,patient,Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=34';
-import {opponentInView} from './presentation.js?v=34';
-import {FieldSound} from './ambience.js?v=34';
+import {Field} from './world.js?v=35';
+import {remainingWalls,patient,Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=35';
+import {opponentInView} from './presentation.js?v=35';
+import {FieldSound} from './ambience.js?v=35';
 import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=17';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=34';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=35';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -183,7 +183,7 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;
  }
  if(first||p.alive&&!wasAlive||!viewPlayer){correctionX=correctionZ=simAccum=0;prevX=p.x;prevZ=p.z;prevY=p.y||0;yaw=p.yaw;pitch=-.12;viewPlayer={...p,input:{}};crouch=false;slot='rifle';throwHeldAt=0;switchPending=false;fire=false;tapUntil=0}
  else {
- const {x,z,input,vx,vz,y,vy,jumpToken}=viewPlayer, snap=p.car!=null||viewPlayer.car!=null||p.stunned>s.clock||Math.hypot(p.x-x,p.z-z)>3;
+ const {x,z,input,vx,vz,y,vy,jumpToken}=viewPlayer, snap=p.car!=null||viewPlayer.car!=null||p.stunned>s.clock||(p.tripSerial||0)!==(viewPlayer.tripSerial||0)||Math.hypot(p.x-x,p.z-z)>3;
  if(mode==='online'){
    correctionX=snap?0:p.x-x;correctionZ=snap?0:p.z-z;
  }
@@ -194,6 +194,8 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;
  else if(e.type==='throw'){field.throwGesture(e);if(e.id===selfId)ambience?.cue('gear',.32,0,1.1)}
  else if(e.type==='blast'){field.blast(e);const d=Math.hypot(e.x-viewPlayer.x,e.z-viewPlayer.z);if(d<58){const vol=Math.max(.05,1-d/58);if(!ambience?.recording('shot',vol*.8,0,0,.64))soundShot(vol*.28);ambience?.cue('thump',vol*.8,0,.66);if(d<14)field.recoil=.045*(1-d/14);}}
  else if(e.type==='hit'){const victim=incoming.get(e.id)||players.get(e.id);field.hit(e,incoming.get(e.by)||players.get(e.by),victim);if(victim){const d=Math.hypot(victim.x-viewPlayer.x,victim.z-viewPlayer.z);if(!ambience?.cue('thump',.31*Math.max(0,1-d/24),0,.84))impactSound(.15*Math.max(0,1-d/24))}if(e.by===selfId){$('hitmarker').dataset.region=e.region||'chest';$('hitmarker').style.opacity=1;setTimeout(()=>$('hitmarker').style.opacity=0,100);clickSound()}if(e.id===selfId){$('damage').style.opacity=.65;setTimeout(()=>$('damage').style.opacity=0,160)}}
+ else if(e.type==='stumble'){if(e.id===selfId){aim=fire=reload=false;tapUntil=throwHeldAt=0;switchPending=false;}
+ const victim=incoming.get(e.id);if(victim){const d=Math.hypot(victim.x-viewPlayer.x,victim.z-viewPlayer.z);ambience?.cue('thump',.54*Math.max(0,1-d/22),0,.77);}}
  else if(e.type==='resupply'&&e.id===selfId)toast('Ammunition replenished');
  else if(e.type==='revive'&&(e.id===selfId||e.by===selfId))toast(e.id===selfId?'Back on your feet':'Ally treated');
  else if(e.type==='wound'){
@@ -304,8 +306,8 @@ $('ride').onclick=boardAction;
 $('lights').onclick=()=>{lightToken++};
 function currentInput(p){let x=stickX+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=stickZ+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
  if(p.seat===0){aim=fire=crouch=false;return {ride:rideToken,light:lightToken,mx:paused?0:x,mz:paused?0:z,yaw,pitch}}
- if(p.wounded||slot==='kit')aim=false;
- if(p.wounded){crouch=reload=fire=sprint=false;tapUntil=0}
+ if(p.wounded||p.tripLeft>0||slot==='kit')aim=false;
+ if(p.wounded||p.tripLeft>0){crouch=reload=fire=sprint=false;tapUntil=0}
  const trigger=!paused&&slot==='rifle'&&(fire||performance.now()<tapUntil)
  if(trigger)sprint=false;
  const analog=touch&&!sprint&&Math.hypot(stickX,stickZ)>.0001&&!aim
@@ -344,7 +346,7 @@ function loop(){
 
  if(p.alive){let input=currentInput(p);if(input.fire&&p.ammo&&!p.reloadUntil){const rig=field.characters.get(selfId);if(rig)rig.ready=Math.max(rig.ready||0,.4)}if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;prevY=actor.y||0;local.tick(1/30);simAccum-=1/30}
  const actor=local.players.get(selfId),alpha=simAccum*30;
- p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;p.vx=actor.vx;p.vz=actor.vz;p.y=prevY+((actor.y||0)-prevY)*alpha;p.vy=actor.vy;p.jumpToken=actor.jumpToken;p.coverDepth=actor.coverDepth;p.coverRise=actor.coverRise;p.coverLean=actor.coverLean;p.coverLeanActive=actor.coverLeanActive;p.coverNearby=actor.coverNearby;p.coverId=actor.coverId;p.coverNX=actor.coverNX;p.coverNZ=actor.coverNZ;
+ p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;p.vx=actor.vx;p.vz=actor.vz;p.y=prevY+((actor.y||0)-prevY)*alpha;p.vy=actor.vy;p.jumpToken=actor.jumpToken;p.coverDepth=actor.coverDepth;p.coverRise=actor.coverRise;p.coverLean=actor.coverLean;p.coverLeanActive=actor.coverLeanActive;p.coverNearby=actor.coverNearby;p.coverId=actor.coverId;p.coverNX=actor.coverNX;p.coverNZ=actor.coverNZ;p.tripLeft=actor.tripLeft;p.tripYaw=actor.tripYaw;p.tripSide=actor.tripSide;
 if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&(actor.reloadUntil||actor.ammo===equipment(actor).capacity||actor.reserve===0))reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};if(!(p.stunned>state.clock))move(p,dt,field.walls)
  const error=Math.hypot(correctionX,correctionZ),slack=Math.hypot(p.vx||0,p.vz||0)>.12?.38:.025
  if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;
@@ -374,8 +376,8 @@ if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=n
  field.pose(visual,dt+(ch?.pending||0),false);if(ch)ch.pending=0
  }else field.pose(visual,dt,q.id===selfId);if(!paused)ambience?.actor(visual,field.characters.get(q.id),p,yaw)}
  ambience?.weather(p,paused);if(frame%60===0)ambience?.prune(players);
- field.stepRags(dt);field.stepEffects(dt);field.stepThrowables(dt);$('coverstate').hidden=true;$('throwcharge').firstElementChild.style.width=(slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1)*100:0)+'%';const scoped=slot==='rifle'&&equipment(p).scope&&!p.reloadUntil&&aim&&p.alive&&!paused;
- $('aidHint').hidden=paused||!p.alive; $('scope').hidden=!scoped;const own=field.characters.get(selfId);if(own)own.root.setEnabled(!scoped);$('crosshair').style.opacity=p.alive&&!p.wounded&&slot!=='kit'&&!paused?(aim?'1':'.45'):'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (clamp(gameSpread(p,aim)/.014,.43,2.5)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
+ field.stepRags(dt);field.stepEffects(dt);field.stepThrowables(dt);$('coverstate').hidden=true;$('throwcharge').firstElementChild.style.width=(slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1)*100:0)+'%';const scoped=slot==='rifle'&&!p.tripLeft&&equipment(p).scope&&!p.reloadUntil&&aim&&p.alive&&!paused;
+ $('aidHint').hidden=paused||!p.alive; $('scope').hidden=!scoped;const own=field.characters.get(selfId);if(own)own.root.setEnabled(!scoped);$('crosshair').style.opacity=p.alive&&!p.wounded&&!p.tripLeft&&slot!=='kit'&&!paused?(aim?'1':'.45'):'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (clamp(gameSpread(p,aim)/.014,.43,2.5)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
  }
  field.stepWeather?.(now/1000,viewPlayer);field.scene.render();frame++;
 }

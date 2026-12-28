@@ -15,3 +15,27 @@ export function analogSpeed(pace,maxSprint){pace=clamp(pace);return 2.25+2.35*pa
 export function crouchAnalogSpeed(pace,max=4.55){
  pace=clamp(pace);return 1.35+.70*Math.min(1,pace*2)+(max-2.05)*Math.max(0,2*pace-1)**1.35;
 }
+
+// Short, purely fictional loss-of-balance animation. The server owns the
+// timer; all clients sample the same continuous pose, including late joiners.
+export const STUMBLE_SECONDS=1.12;
+export function stumblePose(remaining){
+ const t=clamp(1-Math.max(0,remaining||0)/STUMBLE_SECONDS);
+ const weight=smooth(t/.24)*(1-smooth((t-.70)/.30));
+ const brace=smooth((t-.08)/.18)*(1-smooth((t-.44)/.26));
+ return {weight,brace,recover:smooth((t-.40)/.30),progress:t};
+}
+export function beginStumble(p,event,random){
+ // Use existing avatar-only hit event, not a new collision or damage model.
+ if(!p.alive||p.wounded||p.hp<=0||p.car!=null||p.tripLeft>0||p.y>.06||
+    event.region!=='limb'||!event.point||event.point[1]>.66||
+    Math.hypot(p.vx||0,p.vz||0)<3.25||random()>=.42)return false;
+ p.tripLeft=STUMBLE_SECONDS;
+ p.tripYaw=Math.atan2(p.vx||0,p.vz||0);
+ p.tripSide=(event.point[0]-p.x)*Math.cos(p.tripYaw)-(event.point[2]-p.z)*Math.sin(p.tripYaw)>=0?1:-1;
+ p.tripSerial=(p.tripSerial||0)+1;
+ p.aim=p.sprint=false;
+ p.coverLean=p.coverDepth=p.coverRise=0;
+ p.throwStart=null;p.throwCharge=0;
+ return true;
+}

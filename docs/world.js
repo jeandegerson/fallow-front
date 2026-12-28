@@ -1,9 +1,9 @@
 import {faceGeometry,facePixels,shoulderSide} from './human-art.js?v=20';
 import {equipment} from './classes.js?v=18';
 import {avatarProfile} from './cover-pose.js?v=28';
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=34';
-import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=17';
-import {blendPose,spring,twoBoneMid} from './presentation.js?v=34';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=35';
+import {reloadPose,RELOAD_SECONDS,stumblePose} from './life-motion.js?v=35';
+import {blendPose,spring,twoBoneMid} from './presentation.js?v=35';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
 import {crouchGait} from './crouch-gait.js?v=14';
@@ -526,7 +526,9 @@ export class Field {
   const dx=(q.x-root.position.x)*follow,dz=(q.z-root.position.z)*follow,dist=Math.hypot(dx,dz);
   root.position.x+=dx;root.position.z+=dz;root.position.y+=((q.y||0)-root.position.y)*(local?1:blend(22));
   // Match The Coming World's smooth gait envelope and independent heading.
-  const priorSpeed=c.speed||0,rawSpeed=q.car!=null?0:Math.min(SPRINT_SPEED,dist/dt);
+  const velocity=Number.isFinite(q.vx)&&Number.isFinite(q.vz)?Math.hypot(q.vx,q.vz):dist/dt;
+  const priorSpeed=c.speed||0,rawSpeed=q.car!=null?0:Math.min(SPRINT_SPEED*1.12,velocity);
+  const trip=stumblePose(q.tripLeft>0&&!q.wounded?(Number.isFinite(q.visualClock)&&q.tripUntil?Math.max(0,q.tripUntil-q.visualClock):q.tripLeft):0);
   const speed=c.speed=blendPose(priorSpeed,rawSpeed,dt,18,18);
   const stop=c.motion.stop??(c.motion.stop={x:0,v:0,latch:false,peak:0});
   stop.peak=Math.max(rawSpeed,stop.peak*Math.exp(-dt*1.25));
@@ -538,7 +540,7 @@ export class Field {
   // Only explicit actions interrupt this visual locomotion silhouette.
   // Automatic readiness remains available as the character slows down.
   const lowDash=!!q.crouch&&speed>2.9&&!q.aim&&!q.reloadUntil&&c.ready<=0;
-  c.weight=blendPose(c.weight,Number(!!q.aim||(!lowDash&&!!q.visualReady)||c.ready>0),dt,14,7);
+  c.weight=blendPose(c.weight,Number(!q.tripLeft&&(!!q.aim||(!lowDash&&!!q.visualReady)||c.ready>0)),dt,14,9);
   c.load=blendPose(c.load,Number(!!q.reloadUntil),dt,12,9);
   if(q.reloadUntil){
    if(c.reloadToken!==q.reloadUntil){c.reloadToken=q.reloadUntil;c.reloadProgress=0}
@@ -548,13 +550,13 @@ export class Field {
   const loading=q.reloadUntil?reloadPose(c.reloadProgress,c.w.kind):{lower:0,free:0,turn:0,inspect:0};
   const cycleMotion=cycle?Math.sin(Math.PI*cycle)**2:0;
 
-  if(dist>.001&&speed>.10)c.travelYaw=Math.atan2(dx,dz);
+  if(velocity>.10)c.travelYaw=Number.isFinite(q.vx)&&Number.isFinite(q.vz)?Math.atan2(q.vx,q.vz):Math.atan2(dx,dz);
   // When relaxed, turn the character toward travel, like The Coming World.
   // Ready/aim animations turn back toward the camera; inputs and camera stay untouched.
   if(c.transfer)root.position.y=(q.y||0)+.22*Math.sin(c.transfer*Math.PI/.32);
   const active=q.car!=null||!!q.aim||(!lowDash&&!!q.visualReady)||c.ready>0||c.load>.2;
   const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-  const desired=(speed>.12&&!active)?c.travelYaw:q.yaw;
+  const desired=q.tripLeft>0?q.tripYaw:(speed>.12&&!active)?c.travelYaw:q.yaw;
   root.rotation.y+=angleDiff(desired,root.rotation.y)*blend(active?18:12);
   const direction=angleDiff(c.travelYaw,root.rotation.y);
   const reverse=active&&Math.cos(direction)<-.35;
@@ -564,14 +566,16 @@ export class Field {
   c.pace+=clamp(paceTarget-c.pace,-dt*3.2,dt*2.1); // original TCW pace slew
   // FF has a faster maximum sprint. At speeds through TCW's range the gait is exact.
   const fast=clamp((speed-4.6)/(SPRINT_SPEED-4.6),0,1),cadence=1-.095*fast;
-  const air=clamp((q.y||0)/.20,0,1),airPose=c.airPose=blendPose(c.airPose||0,air,dt,26,18);
+  const vertical=q.vy||0,airborne=q.y>.018||vertical>.1;
+  const air=airborne?clamp((q.y||0)/.23+Math.max(0,vertical)*.16,0,1):0;
+  const airPose=c.airPose=blendPose(c.airPose||0,air,dt,23,13);
   const gait=comingWorldGait(c.gait,Math.min(1,speed/2.25)*(1-airPose),c.pace,dt,reverse,cadence,fast);
   const landing=c.motion.landing??(c.motion.landing={x:0,v:0,air:false});
-  if(landing.air&&!(q.y>.025)){landing.x=.48;landing.v=3}
-  landing.air=q.y>.025;
+  if(landing.air&&!airborne){landing.x=.22+.055*clamp(-landing.vy,0,4.8);landing.v=2.1+Math.abs(landing.vy||0)*.2}
+  landing.air=airborne;landing.vy=vertical;
   [landing.x,landing.v]=spring(landing.x,landing.v,0,dt,18,.64);
   const land=clamp(landing.x,-.08,.55);
-  const tuck=airPose*(.60+.40*clamp((q.vy||0)/4,0,1));
+  const tuck=airPose*(.42+.58*clamp(vertical/4,0,1));
   c.phase=c.gait.phase;
   const d=c.duck,w=gait.stride,carry=1-c.weight;
   const shock=c.motion.shock??(c.motion.shock={x:0,v:0});
@@ -669,7 +673,7 @@ export class Field {
   for(let i=0;i<2;i++){
    const k=9+i*3,ankle=j[k+2],hip=j[k];
    const sy=Math.sin(root.rotation.y),cy=Math.cos(root.rotation.y);
-   if(ankle.y>.124||!moving||airPose>.05||q.wounded||cover>.1){c.plants[i]=null;continue}
+   if(ankle.y>.124||!moving||airPose>.05||q.wounded||trip.weight>.01||cover>.1){c.plants[i]=null;continue}
    const lock=c.plants[i]??={x:root.position.x+cy*ankle.x+sy*ankle.z,z:root.position.z-sy*ankle.x+cy*ankle.z};
    const ax=lock.x-root.position.x,az=lock.z-root.position.z;
    const ex=cy*ax-sy*az-ankle.x,ez=sy*ax+cy*az-ankle.z;
@@ -682,7 +686,7 @@ export class Field {
    }
   }
   // Articulated upper-body side bend; the lower body and boot targets stay put.
-  const sideLean=clamp(q.coverLean||0,-1,1),upperQ=bodyQ.multiply(B.Quaternion.RotationAxis(B.Axis.Z,-.66*sideLean));
+  const sideLean=clamp(q.coverLean||0,-1,1);let upperQ=bodyQ.multiply(B.Quaternion.RotationAxis(B.Axis.Z,-.66*sideLean));
   const spine=pelvis.add(V(.10*sideLean,.055*Math.abs(sideLean),0));
   j[1]=spine.add(rotate(V(0,.447,0),upperQ));
   j[0]=spine.add(rotate(V(.055*brace,.615-.044*brace+.009*breath,.005+.025*brace),upperQ));
@@ -693,13 +697,13 @@ export class Field {
   const carryLag=springTo('lowCarry',lowRun*armSwing,19,.76);
   const propPos=spine.add(rotate(V(.19*(1-.65*Math.abs(sideLean))+.10*carry+.024*armSwing*carry,.457-.28*carry-.19*loading.lower+.009*breath-.04*brake,.12-.075*carry+.045*carryLag*carry),upperQ));
   const cradle=carry*(1-c.load)*(1-cover);
-  propPos.y+=cradle*(.072*patrol+.116*rush+.018*shoulderLag);
+  propPos.y+=cradle*(.072*patrol+.116*rush+.018*shoulderLag+.09*tuck-.045*land);
   propPos.z+=.046*cradle*moving;
   propPos.z-=.16*recoil;propPos.y+=.04*cycleMotion;propPos.y+=.095*cover-.035*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
   const propTilt=springTo('propTilt',-q.pitch*c.weight+.38*carry-.21*cradle*rush+.60*loading.lower+.035*armSwing*carry+.08*brake);
   const propYaw=springTo('propYaw',-.10-.78*carry-.34*loading.turn+.075*armSwing*carry+body.yaw*.33);
   const propRoll=springTo('propRoll',-.24*carry+.065*armSwing*carry+ .26*loading.turn+body.roll*.55);
-  const ordinaryPropPitch=propTilt-.31*recoil+bodyPitch*carry*.45+.06*localHitZ*flinch;
+  const ordinaryPropPitch=propTilt-.31*recoil+bodyPitch*carry*.45+.06*localHitZ*flinch+.14*tuck*carry+.10*land;
   // Keep the decorative carried prop clear of the floor in the lowered pose.
   const tuckedPropPitch=.055+.04*loading.lower-.10*recoil;
   gun.rotation.set(ordinaryPropPitch+(tuckedPropPitch-ordinaryPropPitch)*cover,propYaw+.065*flinch*localHitX,propRoll+.12*flinch*localHitX-.22*sideLean);
@@ -739,6 +743,46 @@ export class Field {
     j[k+2]=pelvis.add(V(side*.14,.19-h,.39));
     j[k+1]=pelvis.add(V(side*.28,.19,.14));
    }
+  }
+  if(trip.weight>.001){
+   // A short animated trip, not a corpse: drop onto one knee and an
+   // outstretched hand, settle, then actively push up into the gait.
+   const side=q.tripSide||1,up=trip.recover,k=trip.weight;
+   const t=trip.brace;
+   const hip=V(.085*side,.24+.30*up,-.07-.03*up);
+   const chest=hip.add(V(-.06*side,.15+.22*up,.40-.16*up));
+   const head=hip.add(V(-.085*side,.25+.29*up,.50-.31*up));
+   const low=[head,chest,hip];
+   for(let i=0;i<2;i++){
+    const sign=i?1:-1,b=3+i*3,l=9+i*3;
+    const shoulder=chest.add(V(sign*.19,0,-.035));
+    const wrist=i?chest.add(V(.17,-.13,.16)):V(-.28,.085+.27*up+.18*(1-t)*(1-up),.56-.20*up);
+    low[b]=shoulder;low[b+2]=wrist;
+    const elbow=twoBoneMid(shoulder,wrist,shoulder.add(V(sign*.21,-.22,-.06)),.31,.295);
+    low[b+1]=V(elbow.x,elbow.y,elbow.z);
+    const joint=hip.add(V(sign*.12,-.035,0));
+    const forward=sign!==side;
+    const ankle=V(sign*.17,.085,forward?.32+.05*up:-.58+.30*up);
+    let reach=ankle.subtract(joint),len=reach.length();
+    if(len>2*L-.003)ankle.copyFrom(joint.add(reach.scale((2*L-.003)/len)));
+    const knee=twoBoneMid(joint,ankle,V(sign*.16,.11,forward?.26:-.22),L,L);
+    low[l]=joint;low[l+1]=V(knee.x,knee.y,knee.z);low[l+2]=ankle;
+    feet[i]=B.Quaternion.Slerp(feet[i],legQ(forward?0:1.0*(1-up)),k);
+   }
+   for(let i=0;i<15;i++)j[i]=B.Vector3.Lerp(j[i],low[i],k);
+   // Re-establish limb lengths through the whole blend rather than stretch.
+   for(const [b,l1,l2] of [[3,.31,.295],[6,.31,.295],[9,L,L],[12,L,L]]){
+    const reach=j[b+2].subtract(j[b]),len=reach.length();
+    if(len>l1+l2-.002)j[b+2]=j[b].add(reach.scale((l1+l2-.002)/len));
+    const m=twoBoneMid(j[b],j[b+2],j[b+1],l1,l2);j[b+1]=V(m.x,m.y,m.z);
+   }
+   const slump=B.Quaternion.RotationYawPitchRoll(.13*side,1.18-.81*up,-.16*side*(1-up));
+   upperQ=B.Quaternion.Slerp(upperQ,slump,k);
+   gun.rotation.x+=(.16-gun.rotation.x)*k;gun.rotation.y+=(-.70-gun.rotation.y)*k;
+   gun.rotation.z+=(.45-gun.rotation.z)*k;
+   const hand=V(.035,-.028,.115);
+   const mat=B.Matrix.RotationYawPitchRoll(gun.rotation.y,gun.rotation.x,gun.rotation.z);
+   gun.position.copyFrom(j[8].subtract(B.Vector3.TransformCoordinates(hand,mat)));
   }
   c.prone=blendPose(c.prone||0,Number(!!q.wounded),dt,7,6);
   if(c.prone>.002){
@@ -920,7 +964,7 @@ export class Field {
   }
   this.ragdolls=this.ragdolls.filter(r=>{if(r.age<(r.wound?1.15:r.temporary?1.45:15))return true;this.disposeRag(r);return false});
  }
- tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62;const motion=actor.motion??(actor.motion={});const shock=motion.shock??(motion.shock={x:0,v:0});shock.v=Math.min(25,shock.v+23*actor.w.recoil);shock.x=Math.min(1.25,shock.x+.68*actor.w.recoil)};let a=V(...e.from),b=V(...e.to);this.lastVisualShot.set(e.id,b.clone());
+ tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62;const motion=actor.motion??(actor.motion={});const shock=motion.shock??(motion.shock={x:0,v:0});shock.v=Math.min(25,shock.v+25*actor.w.recoil);shock.x=Math.min(1.25,shock.x+.26*actor.w.recoil)};let a=V(...e.from),b=V(...e.to);this.lastVisualShot.set(e.id,b.clone());
  if(actor){
   const muzzle=B.Vector3.TransformCoordinates(V(0,.052,actor.front),actor.gun.computeWorldMatrix(true))
   if(!this.m.flash){const m=this.mat('flash','#ffd597');m.emissiveColor=C('#ffcd80');m.disableLighting=true}
@@ -963,8 +1007,8 @@ export class Field {
   }
   if(e.life<1)p.y-=dt*.48;
  }else if(e.kind==='smoke'){e.mesh.position.x+=e.dx*dt*.65;e.mesh.position.z+=e.dz*dt*.65;e.mesh.position.y+=dt*.74;e.mesh.scaling.addInPlace(V(dt*.9,dt*.75,dt*.9));}else if(e.kind==='burst')e.mesh.scaling.scaleInPlace(1+dt*7);return true;}e.mesh.dispose();return false})}
- view(p,yaw,pitch,aim,dt){this.zoom=(this.zoom||0)+(Number(aim)-(this.zoom||0))*(1-Math.exp(-dt*15))
- this.eye=(this.eye??1.68)+((p.wounded?.75:p.crouch?1.19-.10*clamp(p.coverDepth||0,0,1)+.49*clamp(p.coverRise||0,0,1)+.09*clamp((Math.hypot(p.vx||0,p.vz||0)-2.05)/(CROUCH_RUN_SPEED-2.05),0,1):1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
+ view(p,yaw,pitch,aim,dt){const trip=stumblePose(p.tripLeft);aim=aim&&!p.tripLeft;this.zoom=(this.zoom||0)+(Number(aim)-(this.zoom||0))*(1-Math.exp(-dt*15))
+ this.eye=(this.eye??1.68)+((p.wounded?.75:trip.weight>.001?1.68-.69*trip.weight:p.crouch?1.19-.10*clamp(p.coverDepth||0,0,1)+.49*clamp(p.coverRise||0,0,1)+.09*clamp((Math.hypot(p.vx||0,p.vz||0)-2.05)/(CROUCH_RUN_SPEED-2.05),0,1):1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
  this.kickAge=(this.kickAge??1)+dt;
  const kick=(this.recoil||0)*Math.exp(-this.kickAge*10);
  pitch+=kick*Math.cos(this.kickAge*13);yaw+=kick*.16*Math.sin(this.kickAge*22);
