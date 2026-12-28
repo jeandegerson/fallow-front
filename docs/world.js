@@ -6,7 +6,7 @@ import {blendPose,spring,twoBoneMid} from './presentation.js?v=18';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
 import {crouchGait} from './crouch-gait.js?v=14';
-import {surfacePixels,groundTone,woodlandStyle,crownGeometry,skyTint,noise as artNoise} from './landscape-art.js';
+import {surfacePixels,groundTone,woodlandStyle,crownGeometry,skyTint,foliagePixels,glowPixels,roadTone,noise as artNoise} from './landscape-art.js?v=19';
 import {garmentDefinition,writeGarment} from './garments.js';
 const B=globalThis.BABYLON;
 const V=(x,y,z)=>new B.Vector3(x,y,z), C=h=>B.Color3.FromHexString(h);
@@ -18,13 +18,13 @@ export class Field {
   const mobile=navigator.maxTouchPoints>0;this.mobile=mobile;
   this.engine=new B.Engine(canvas,false,{preserveDrawingBuffer:false,stencil:false},false);
   this.engine.setHardwareScalingLevel(Math.max(1,Math.sqrt(innerWidth*innerHeight/(mobile?345000:1200000))));
-    this.scene=new B.Scene(this.engine);this.scene.clearColor=new B.Color4(.45,.48,.53,1);this.scene.fogMode=B.Scene.FOGMODE_EXP2;this.scene.fogColor=C('#737b87');this.scene.fogDensity=.019;
-  this.scene.ambientColor=C('#68717f');this.scene.skipPointerMovePicking=true;
+    this.scene=new B.Scene(this.engine);this.scene.clearColor=new B.Color4(.315,.35,.415,1);this.scene.fogMode=B.Scene.FOGMODE_EXP2;this.scene.fogColor=C('#505966');this.scene.fogDensity=.021;
+  this.scene.ambientColor=C('#718094');this.scene.skipPointerMovePicking=true;
   this.camera=new B.FreeCamera('camera',V(30,12,-42),this.scene);this.camera.minZ=.15;this.camera.maxZ=220;this.camera.fov=.83;this.camera.inputs.clear();this.camera.setTarget(V(0,1,0));
-  let hemi=new B.HemisphericLight('cloud light',V(-.3,1,.1),this.scene);hemi.intensity=.88;hemi.diffuse=C('#becce3');hemi.groundColor=C('#59636b');
-  let sun=new B.DirectionalLight('late autumn light',V(.5,-.9,.65),this.scene);sun.position=V(-35,65,-36);sun.intensity=.59;sun.diffuse=C('#d2c6b7');
+  let hemi=new B.HemisphericLight('cloud light',V(-.3,1,.1),this.scene);hemi.intensity=.74;hemi.diffuse=C('#b9c8e2');hemi.groundColor=C('#655f5c');
+  let sun=new B.DirectionalLight('late autumn light',V(.5,-.9,.65),this.scene);sun.position=V(-35,65,-36);sun.intensity=.34;sun.diffuse=C('#dbd0bf');
   this.shadow=new B.ShadowGenerator(matchMedia('(pointer:coarse)').matches?512:1024,sun);this.shadow.useBlurExponentialShadowMap=!mobile;this.shadow.blurKernel=8;this.shadow.bias=mobile?.006:.0025;this.shadow.normalBias=mobile?.10:.05;sun.shadowMinZ=1;sun.shadowMaxZ=150;sun.autoCalcShadowZBounds=false;
-  this.m={};this.characters=new Map;this.ragdolls=[];this.effects=[];this.ready=false;this.makeMaterials();this.build();this.makeImpactBatch();
+  this.m={};this.characters=new Map;this.ragdolls=[];this.effects=[];this.ready=false;this.makeMaterials();this.makeMoodMaterials();this.build();this.makeImpactBatch();
   // TCW's painted sky, adapted to cool wet autumn daylight.
   const sky=B.MeshBuilder.CreateSphere('blue-grey cloud banks',{diameter:330,segments:32,sideOrientation:B.Mesh.BACKSIDE},this.scene);
   sky.infiniteDistance=true;sky.applyFog=false;sky.isPickable=false;
@@ -57,14 +57,14 @@ export class Field {
  texture(name,base,kind){
   // Preserve the original RNG progression for world placement.
   for(let i=0;i<2400*6+(kind==='plank'?288:0);i++)rng();
-  const style=kind||({grass:'grass',earth:'earth',road:'cobbles',sandbag:'cloth'}[name]||'earth');
+  const style=kind||({grass:'grass',earth:'earth',road:'wornRoad',sandbag:'cloth'}[name]||'earth');
   return this.artTexture(name,style,base,256);
  }
  artTexture(name,style,base,size=256){
   const tex=B.RawTexture.CreateRGBATexture(surfacePixels(style,base,size),size,size,this.scene,true,false,B.Texture.TRILINEAR_SAMPLINGMODE);
   tex.name=name;tex.wrapU=tex.wrapV=B.Texture.WRAP_ADDRESSMODE;tex.anisotropicFilteringLevel=this.mobile?2:4;return tex;
  }
- makeMaterials(){const m=(n,c,tex,kind)=>this.mat(n,c,tex?this.texture(n,tex,kind):null);m('grass','#9b9d8d','#777b6c');m('earth','#b0aea3','#898171');m('road','#b5b6b2','#969994');m('stone','#b9b7aa','#a7a196','stone');m('wall','#b7b49c','#969286','stone');m('roof','#858c96','#85858a','roof');m('wood','#aea08b','#9b8b76','plank');m('darkwood','#777467','#756658','plank');m('crate','#b7a48a','#9b896b','plank');m('sandbag','#a5a08d','#a89b80');m('trunk','#655b43');m('leaf0','#495b49');m('leaf1','#666d51');m('leaf2','#807b5a');m('leaf3','#56684f');m('rubble','#888a7f');m('window','#20251e');m('metal','#414643');m('blue','#56594b');m('red','#4b5051');m('blueLeg','#505348');m('redLeg','#51514b');m('skin','#bb927d');m('helm0','#363c37');m('helm1','#3c4242');m('strap','#605a48');m('boot','#302d28');m('rifle','#4a3025');m('straw','#a49b62');m('cloud','#9caaa4');m('canvas','#66634f');m('flap','#706b55');
+ makeMaterials(){const m=(n,c,tex,kind)=>this.mat(n,c,tex?this.texture(n,tex,kind):null);m('grass','#9b9b87','#69705c');m('earth','#a99a86','#887760');m('road','#b8a88f','#8e7b65');m('stone','#aaa99f','#8e8980','stone');m('wall','#a9a99a','#817f72','stone');m('roof','#82858c','#77797f','roof');m('wood','#9f8a72','#987a5b','plank');m('darkwood','#6a6259','#685344','plank');m('crate','#ae977a','#9b896b','plank');m('sandbag','#a5a08d','#a89b80');m('trunk','#655b43');m('leaf0','#4c5a44');m('leaf1','#696c4c');m('leaf2','#837953');m('leaf3','#485442');m('rubble','#888a7f');m('window','#20251e');m('metal','#414643');m('blue','#56594b');m('red','#4b5051');m('blueLeg','#505348');m('redLeg','#51514b');m('skin','#bb927d');m('helm0','#363c37');m('helm1','#3c4242');m('strap','#605a48');m('boot','#302d28');m('rifle','#4a3025');m('straw','#a49b62');m('cloud','#9caaa4');m('canvas','#66634f');m('flap','#706b55');
   // Original painted low-res textures, inspired by the reference's subdued olive
   // wool, faded webbing, canvas bundles and irregular folds. Shared by every rig.
   const previousScenerySeed=seed;
@@ -102,30 +102,47 @@ export class Field {
   const leaf=this.artTexture('woodland grain','leaf','#d9ddcf',128);
   for(let k=0;k<4;k++){this.m['leaf'+k].diffuseTexture=leaf;this.m['leaf'+k].backFaceCulling=false;}
   this.m.trunk.diffuseTexture=this.artTexture('weathered bark','bark','#a59c89',128);
-  this.mat('plaster','#c5c0b1',this.artTexture('weathered lime plaster','plaster','#b5afa1'));
-  this.mat('wet stone','#78868b',this.artTexture('damp earth','mud','#888d88',128));
-  this.m['wet stone'].specularColor=C('#687681');this.m['wet stone'].specularPower=22;
+  this.mat('plaster','#c6bcaa',this.artTexture('weathered lime plaster','plaster','#a7a095'));
+  this.mat('wet stone','#736d64',this.artTexture('damp earth','mud','#756c61',128));
+  this.m['wet stone'].specularColor=C('#40454c');this.m['wet stone'].specularPower=30;
 
+ }
+ makeMoodMaterials(){
+  this.mat('roof tile','#a8846b',this.artTexture('aged terracotta','roof','#946d54'));
+  this.mat('curb','#96918a',this.artTexture('edge masonry','stone','#93897e',128));
+  this.m.road.specularColor=C('#20272b');this.m.rubble.diffuseTexture=this.m.wall.diffuseTexture;
+  const leaf=B.RawTexture.CreateRGBATexture(foliagePixels(),128,128,this.scene,true,false,B.Texture.TRILINEAR_SAMPLINGMODE);
+  leaf.hasAlpha=true;leaf.wrapU=leaf.wrapV=B.Texture.WRAP_ADDRESSMODE;
+  for(let i=0;i<4;i++){const m=this.mat('foliage'+i,['#687653','#7d8057','#8f845e','#68745b'][i],leaf);m.transparencyMode=B.Material.MATERIAL_ALPHATEST;m.alphaCutOff=.42;m.useAlphaFromDiffuseTexture=true;m.backFaceCulling=false;}
+  const g=B.RawTexture.CreateRGBATexture(glowPixels(),64,64,this.scene,false,false,B.Texture.BILINEAR_SAMPLINGMODE);g.hasAlpha=true;g.wrapU=g.wrapV=B.Texture.CLAMP_ADDRESSMODE;
+  const glow=this.mat('lantern wash','#ffffff',g);glow.disableLighting=true;glow.emissiveColor=C('#fff1dd');glow.useAlphaFromDiffuseTexture=true;glow.transparencyMode=B.Material.MATERIAL_ALPHABLEND;glow.backFaceCulling=false;glow.alpha=.75;
+  const glass=this.mat('lamplight','#d0a273');glass.disableLighting=true;glass.emissiveColor=C('#b38b59');
+  const pane=this.mat('dim honey glass','#000000');pane.disableLighting=true;pane.emissiveColor=C('#a88454');pane.emissiveTexture=this.artTexture('old uneven glass','plaster','#ba9368',64);
+ }
+ lightWash(x,y,z,w,h,wall=false){
+  const a=wall?B.MeshBuilder.CreatePlane('painted lantern wash',{width:w,height:h,sideOrientation:B.Mesh.DOUBLESIDE},this.scene):B.MeshBuilder.CreateGround('painted lantern wash',{width:w,height:h,subdivisions:1},this.scene);
+  a.position.set(x,y,z);a.material=this.m['lantern wash'];a.isPickable=false;a.receiveShadows=false;return a;
  }
  box(name,x,y,z,w,h,d,mat,shadow=true){let a=B.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},this.scene);a.position.set(x,y,z);a.material=this.m[mat];a.receiveShadows=true;a.isPickable=false;if(shadow)this.shadow.addShadowCaster(a);return a}
  ball(name,x,y,z,sx,sy,sz,mat,shadow=true){let a=B.MeshBuilder.CreateSphere(name,{segments:5,diameter:1},this.scene);a.convertToFlatShadedMesh();a.scaling.set(sx,sy,sz);a.position.set(x,y,z);a.material=this.m[mat];a.isPickable=false;a.receiveShadows=true;if(shadow)this.shadow.addShadowCaster(a);return a}
- ground(name,x,z,w,d,mat,y=.012){let a=B.MeshBuilder.CreateGround(name,{width:w,height:d,subdivisions:name==='fields'?36:1},this.scene);a.position.set(x,y,z);a.material=this.m[mat];a.isPickable=false;a.receiveShadows=true;if(name==='fields'){const pos=a.getVerticesData(B.VertexBuffer.PositionKind),colors=[];for(let i=0;i<pos.length;i+=3)colors.push(...groundTone(pos[i]+x,pos[i+2]+z),1);a.setVerticesData(B.VertexBuffer.ColorKind,colors)}return a}
+ ground(name,x,z,w,d,mat,y=.012){let a=B.MeshBuilder.CreateGround(name,{width:w,height:d,subdivisions:name==='fields'?36:((name==='main road'||name==='cross lane')?36:1)},this.scene);a.position.set(x,y,z);a.material=this.m[mat];a.isPickable=false;a.receiveShadows=true;if(name==='fields'){const pos=a.getVerticesData(B.VertexBuffer.PositionKind),colors=[];for(let i=0;i<pos.length;i+=3)colors.push(...groundTone(pos[i]+x,pos[i+2]+z),1);a.setVerticesData(B.VertexBuffer.ColorKind,colors)}return a}
  build(){
   // Keep the historical scene-generation sequence while replacing the texture.
   for(let i=0;i<3500*5;i++)rng();
   this.ground('fields',0,0,180,162,'grass',0);for(const [name,w,d,y] of [['main road',9,114,.018],['cross lane',105,6.7,.025]]){
    const lane=this.ground(name,0,0,w,d,'road',y),pos=lane.getVerticesData(B.VertexBuffer.PositionKind),uv=[]
    for(let i=0;i<pos.length;i+=3)uv.push(pos[i]/4,pos[i+2]/4)
-   lane.setVerticesData(B.VertexBuffer.UVKind,uv)
+   lane.setVerticesData(B.VertexBuffer.UVKind,uv);const colors=[];for(let i=0;i<pos.length;i+=3)colors.push(...roadTone(pos[i],pos[i+2],name==='main road'?w:d,name==='main road'));lane.setVerticesData(B.VertexBuffer.ColorKind,colors)
   }
   this.ground('crossroads',0,0,15,15,'road',.032);
+  for(const sign of [-1,1]){for(const center of [-29,29])this.ground('worn stone gutter',sign*4.55,center,.45,50,'curb',.035);for(const center of [-28,28])this.ground('worn stone gutter',center,sign*3.42,46,.38,'curb',.036);}
   for(let [x,z,w,d] of HOUSES){this.ground('yard',x,z,w+4,d+4,'earth',.021)}
   for(let [i,o] of WALLS.entries()){
    if(o.type==='sandbag'){let along=o.w>o.d,n=Math.ceil(Math.max(o.w,o.d)/.74);for(let row=0;row<3;row++)for(let j=0;j<n;j++){let p=(j-(n-1)/2)*.72+(row%2?.13:0);let a=this.ball('sandbags',o.x+(along?p:0),.15+row*.25,o.z+(along?0:p),along?.85:.55,.35,along?.60:.85,'sandbag');a.rotation.y=rand(-.1,.1)}}else{
    let a=this.box('cover',o.x,o.h/2,o.z,o.w,o.h,o.d,o.type);if(o.type==='crate'){for(let s of [-1,1]){this.box('reinforcement',o.x+s*.46,.59,o.z,.12,1.17,o.d+.03,'darkwood');this.box('reinforcement',o.x,.59,o.z+s*.49,o.w+.03,1.17,.12,'darkwood')}}
    if(o.type==='stone'||o.type==='wall'){this.box('coping',o.x,o.h+.055,o.z,o.w+.08,.13,o.d+.08,'rubble',false);}}
   }
-  for(let [x,z,w,d,ruin] of HOUSES){if(!ruin){let a=this.roof(x,z,w+1,d+1,3.62,1.9);this.box('chimney',x+w*.31,4.85,z-d*.16,.72,2,.8,'stone');let trim=this.box('door lintel',x,2.43,z-d/2,w*.25,.22,.65,'darkwood');}
+  for(let [x,z,w,d,ruin] of HOUSES){if(!ruin){let a=this.roof(x,z,w+1,d+1,3.62,1.9);if(artNoise(x*.13+10,z*.13)>.49)a.material=this.m['roof tile'];this.box('chimney',x+w*.31,4.85,z-d*.16,.72,2,.8,'stone');let trim=this.box('door lintel',x,2.43,z-d/2,w*.25,.22,.65,'darkwood');}
    else {for(let i=0;i<12;i++){let rx=x+rand(-w*.6,w*.6),rz=z+rand(-d*.7,d*.7);let a=this.box('fallen masonry',rx,rand(.08,.2),rz,rand(.25,.8),rand(.18,.42),rand(.25,.6),'rubble',false);a.rotation.set(rand(-.2,.2),rand(0,3),rand(-.25,.25));}}
   }
   // Distant ridgelines and sparse orchard silhouettes. Low-poly geometry, earth tones.
@@ -143,6 +160,8 @@ export class Field {
    const mesh=new B.Mesh('distant continuous hills',this.scene),data=new B.VertexData(),norm=[];B.VertexData.ComputeNormals(positions,indices,norm);data.positions=positions;data.indices=indices;data.uvs=uvs;data.normals=norm;data.applyToMesh(mesh);mesh.material=this.m.leaf3;mesh.isPickable=false;
   }
   for(let i=0;i<78;i++){let x=rand(-78,78),z=rand(-73,73);if(Math.abs(x)<8||Math.abs(z)<5||HOUSES.some(h=>Math.abs(x-h[0])<h[2]/2+3&&Math.abs(z-h[1])<h[3]/2+3)||WALLS.some(o=>Math.abs(x-o.x)<o.w/2+2&&Math.abs(z-o.z)<o.d/2+2))continue;this.tree(x,z,rand(.72,1.2));}
+  // A thin, fog-softened tree line well beyond the unchanged playable map.
+  const savedSeed=seed;for(let i=0;i<26;i++){const side=i%4,along=-58+Math.floor(i/4)*19+artNoise(i*3,80)*8,far=66+artNoise(i*2,90)*11;const x=side<2?(side===0?-far:far):along,z=side<2?along:(side===2?-far:far);this.tree(x,z,.9+artNoise(i,92)*.44);}seed=savedSeed;
   // Field-edge posts, broken fences and stacked hay.
   for(let j=0;j<2;j++){let z=j?36:-36;for(let x=-56;x<-42;x+=3){this.box('stake',x,.63,z,.15,1.25,.15,'darkwood');this.box('rail',x+1.4,.75,z,2.8,.12,.13,'wood',false)}for(let x=42;x<56;x+=3){this.box('stake',x,.63,-z,.15,1.25,.15,'darkwood');this.box('rail',x+1.4,.75,-z,2.8,.12,.13,'wood',false)}}
   for(let i=0;i<120;i++){let x=rand(-55,55),z=rand(-49,49);if(Math.abs(x)<5||Math.abs(z)<4||WALLS.some(o=>Math.abs(x-o.x)<o.w/2+1&&Math.abs(z-o.z)<o.d/2+1))continue;let a=this.ball('field tuft',x,.10,z,rand(.2,.55),rand(.12,.36),rand(.17,.5),'leaf'+Math.floor(rand(0,4)),false);a.rotation.y=rand(0,6)}
@@ -151,14 +170,43 @@ export class Field {
   for(let i=0;i<13;i++){let x=rand(-57,57),z=rand(-51,51);if(Math.abs(x)<6||Math.abs(z)<5||WALLS.some(o=>Math.abs(x-o.x)<o.w/2+3&&Math.abs(z-o.z)<o.d/2+3))continue;let a=this.ground('mud scarring',x,z,rand(1,4),rand(1,3),'earth',.014);a.rotation.y=rand(0,3)}
   // Weathered window recesses, wooden shutters and exposed beams.
   for(const [x,z,w,d,ruin] of HOUSES){
+   if(!ruin){
+    const front=z-d/2-.345;
+    this.box('overdoor timbered infill',x,3.015,front,w*.24,.99,.063,'plaster',false);
+    this.box('overdoor header',x,3.50,front-.04,w*.24,.12,.12,'darkwood',false);
+    this.box('loft window',x,3.01,front-.05,.61,.65,.07,'window',false);
+    this.box('loft lintel',x,3.36,front-.09,.76,.095,.10,'darkwood',false);
+    this.box('loft mullion',x,3.01,front-.09,.045,.65,.06,'wood',false);
+    this.box('loft sill',x,2.65,front-.09,.78,.09,.19,'darkwood',false);
+    // Plaster gables cover the roof's triangular ends, with their own timber edges.
+    for(const sign of [-1,1]){
+     const zz=z+sign*(d/2+.48),p=[x-w*.48,3.63,zz,x+w*.48,3.63,zz,x,5.48,zz],idx=sign<0?[0,1,2]:[0,2,1],n=[];
+     const g=new B.Mesh('plaster gable',this.scene),v=new B.VertexData();B.VertexData.ComputeNormals(p,idx,n);v.positions=p;v.indices=idx;v.normals=n;v.uvs=[0,0,1,0,.5,1];v.applyToMesh(g);g.material=this.m.plaster;g.isPickable=false;g.receiveShadows=true;
+     this.box('gable upright',x,4.49,zz+sign*.028,.13,1.66,.105,'darkwood',false);
+     this.box('gable sill beam',x,3.69,zz+sign*.03,w*.94,.12,.12,'darkwood',false);
+    }
+   }
    for(const side of [-1,1]){
     const u=x+side*w*.31,v=z-d/2-.31
     if(!ruin||side>0){
-     this.box('recess',u,1.65,v,1.06,1.37,.09,'window',false)
+     if(!ruin){this.box('upper shutter window',u,2.95,v-.06,.69,.61,.065,'window',false);this.box('upper window sill',u,2.61,v-.09,.81,.085,.16,'darkwood',false);for(const f of [-1,1])this.box('upper shutter',u+f*.49,2.95,v-.09,.24,.61,.08,'darkwood',false);this.box('upper mullion',u,2.95,v-.10,.04,.61,.045,'wood',false);}
+     const lit=!ruin&&artNoise(x+side*15,z+4)>.39;
+     this.box('recess',u,1.65,v,1.06,1.37,.09,'window',false);
+     if(lit){this.box('warm window panes',u,1.65,v-.052,.85,1.15,.018,'dim honey glass',false);this.lightWash(u,1.64,v-.064,2.7,2.9,true);}
+     for(const xoff of [-.23,.23])this.box('small window divider',u+xoff,1.65,v-.082,.035,1.17,.035,'darkwood',false);
+     for(const yy of [1.38,1.97])this.box('small window divider',u,yy,v-.082,.87,.035,.035,'darkwood',false);
      for(const f of [-1,1])this.box('shutter',u+f*.79,1.65,v-.04,.46,1.38,.11,'darkwood',false)
      this.box('mullion',u,1.65,v-.07,.07,1.37,.06,'wood',false)
      this.box('sill',u,.92,v-.07,1.26,.13,.28,'wall',false)
      this.box('crosspiece',u,1.83,v-.07,1.1,.08,.06,'wood',false)
+    }
+    if(!ruin&&side===1){
+     const lx=u-.91,ly=2.35;
+     this.box('lantern mount',lx,ly+.16,v-.02,.13,.12,.32,'metal',false);
+     this.box('ochre lantern glass',lx,ly,v-.21,.16,.24,.16,'lamplight',false);
+     for(const yy of [ly-.13,ly+.13])this.box('lantern iron cap',lx,yy,v-.21,.21,.045,.21,'metal',false);
+     for(const dx of [-.085,.085])this.box('lantern iron upright',lx+dx,ly,v-.30,.018,.25,.018,'metal',false);
+     this.lightWash(lx,ly-.28,v-.13,2.6,2.95,true);this.lightWash(lx,.049,v-1.05,3.5,3.0);
     }
     if(ruin){const beam=this.box('broken beam',x+side*w*.38,2.13,z+d*.44,.18,.22,3.2,'darkwood');beam.rotation.x=side*.43}
    }
@@ -189,15 +237,20 @@ export class Field {
   // Weathered upper plaster and dark timber on a few intact rural houses.
   // Decorative veneers share the original walls, leaving collision geometry untouched.
   for(const [hx,hz,hw,hd,ruin] of HOUSES){
-   if(ruin||artNoise(hx*.15,hz*.15)<.35)continue;
+   if(ruin)continue;
    for(const o of WALLS){
     if(o.type!=='stone'||o.h<3||Math.abs(o.x-hx)>hw*.55||Math.abs(o.z-hz)>hd*.55)continue;
     const horizontal=o.w>o.d,sign=horizontal?Math.sign(o.z-hz||1):Math.sign(o.x-hx||1);
     const px=o.x+(horizontal?0:sign*(o.w/2+.014)),pz=o.z+(horizontal?sign*(o.d/2+.014):0);
     const width=horizontal?o.w:o.d;
     this.box('upper lime plaster',px,2.82,pz,horizontal?width:.035,1.28,horizontal?.035:width,'plaster',false);
-    this.box('timber belt',px,2.18,pz,horizontal?width:.07,.13,horizontal?.07:width,'darkwood',false);
-    for(const u of [-width*.42,0,width*.42])this.box('upright timber',px+(horizontal?u:0),2.82,pz+(horizontal?0:u),horizontal?.11:.07,1.28,horizontal?.07:.11,'darkwood',false);
+    const bx=px+(horizontal?0:sign*.032),bz=pz+(horizontal?sign*.032:0);
+    this.box('timber belt',bx,2.18,bz,horizontal?width:.07,.13,horizontal?.07:width,'darkwood',false);
+    for(const u of [-width*.42,0,width*.42])this.box('upright timber',bx+(horizontal?u:0),2.82,bz+(horizontal?0:u),horizontal?.11:.07,1.28,horizontal?.07:.11,'darkwood',false);
+    if(artNoise(hx*.15,hz*.15)>.32)for(const side of [-1,1]){
+     const span=width*.38,len=Math.hypot(span,1.12),a=this.box('diagonal oak frame',bx+(horizontal?side*span*.5:0),2.82,bz+(horizontal?0:side*span*.5),.11,len,.09,'darkwood',false);
+     if(horizontal)a.rotation.z=side*Math.atan2(span,1.12);else a.rotation.x=-side*Math.atan2(span,1.12);
+    }
    }
   }
   // Small reflective-looking damp hollows at the edges, with no reflection pass.
@@ -210,17 +263,18 @@ export class Field {
   }
   // Project texture coordinates in world units, just as TCW keeps stone,
   // terrain and foliage grain at consistent scale across mesh shapes.
-  const repeat={grass:5,earth:4,road:3.1,stone:2.7,wall:2.7,roof:3,wood:2.5,darkwood:2.5,crate:2.5,sandbag:1.2,trunk:2,leaf0:2.5,leaf1:2.5,leaf2:2.5,leaf3:2.5,plaster:3.8,'wet stone':1.7};
+  const repeat={grass:5,earth:4,road:3.1,stone:2.7,wall:2.7,roof:3,'roof tile':3,curb:1.4,rubble:1.8,wood:2.5,darkwood:2.5,crate:2.5,sandbag:1.2,trunk:2,leaf0:2.5,leaf1:2.5,leaf2:2.5,leaf3:2.5,plaster:3.8,'wet stone':1.7};
   for(const mesh of this.scene.meshes){
    const unit=repeat[mesh.material?.name];if(!unit||/crown|hills|grass blades/.test(mesh.name))continue;
    const pos=mesh.getVerticesData(B.VertexBuffer.PositionKind),norm=mesh.getVerticesData(B.VertexBuffer.NormalKind);if(!pos||!norm)continue;
-   const m=mesh.computeWorldMatrix(true),uv=[];
+   const m=mesh.computeWorldMatrix(true),uv=[],colors=[],bake=['stone','wall','plaster','wood','darkwood','roof','roof tile','curb','crate','rubble'].includes(mesh.material?.name);
    for(let i=0;i<pos.length;i+=3){
     const p=B.Vector3.TransformCoordinates(V(pos[i],pos[i+1],pos[i+2]),m),n=B.Vector3.TransformNormal(V(norm[i],norm[i+1],norm[i+2]),m);
     const ax=Math.abs(n.x),ay=Math.abs(n.y),az=Math.abs(n.z);
     if(ay>=ax&&ay>=az)uv.push(p.x/unit,p.z/unit);else if(ax>az)uv.push(p.z/unit,p.y/unit);else uv.push(p.x/unit,p.y/unit);
+    if(bake){const shade=(.83+.17*clamp(p.y/.95,0,1))*(.90+.10*artNoise(p.x*.31+20,p.z*.27-15));colors.push(shade,shade,shade,1);}
    }
-   mesh.setVerticesData(B.VertexBuffer.UVKind,uv);
+   mesh.setVerticesData(B.VertexBuffer.UVKind,uv);if(bake)mesh.setVerticesData(B.VertexBuffer.ColorKind,colors);
   }
   // Batch static scenery by material and caster flag for mobile-friendly draw counts.
   const groups=new Map(),renderList=this.shadow.getShadowMap().renderList||[];
@@ -230,7 +284,7 @@ export class Field {
    let mat=meshes[0].material,merged=B.Mesh.MergeMeshes(meshes,true,true,undefined,false,false);if(merged){merged.material=mat;merged.isPickable=false;merged.receiveShadows=true;if(cast)this.shadow.addShadowCaster(merged)}}
   this.scene.meshes.forEach(x=>{if(x.material){if(this.mobile&&!/^(fields|main road|cross lane|yard|crossroads|mud scarring)/.test(x.name))x.receiveShadows=false;x.freezeWorldMatrix()}});
  }
- roof(x,z,w,d,y,h){let p=[-w/2,y,-d/2,w/2,y,-d/2,0,y+h,-d/2,-w/2,y,d/2,w/2,y,d/2,0,y+h,d/2],ind=[0,2,1,3,4,5,0,3,5,0,5,2,1,2,5,1,5,4,0,1,4,0,4,3];let mesh=new B.Mesh('pitched roof',this.scene);let v=new B.VertexData();v.positions=p;v.indices=ind;let normals=[];B.VertexData.ComputeNormals(p,ind,normals);v.normals=normals;v.uvs=[0,0,1,0,.5,1,0,1,1,1,.5,0];v.applyToMesh(mesh);mesh.position.x=x;mesh.position.z=z;mesh.material=this.m.roof;mesh.receiveShadows=true;mesh.isPickable=false;this.shadow.addShadowCaster(mesh);return mesh;}
+ roof(x,z,w,d,y,h){let p=[-w/2,y,-d/2,w/2,y,-d/2,0,y+h,-d/2,-w/2,y,d/2,w/2,y,d/2,0,y+h,d/2],ind=[0,2,1,3,4,5,0,3,5,0,5,2,1,2,5,1,5,4,0,1,4,0,4,3];let mesh=new B.Mesh('pitched roof',this.scene);let v=new B.VertexData();v.positions=p;v.indices=ind;let normals=[];B.VertexData.ComputeNormals(p,ind,normals);v.normals=normals;v.uvs=[0,0,1,0,.5,1,0,1,1,1,.5,0];v.applyToMesh(mesh);mesh.position.x=x;mesh.position.z=z;mesh.convertToFlatShadedMesh();mesh.material=this.m.roof;mesh.receiveShadows=true;mesh.isPickable=false;this.shadow.addShadowCaster(mesh);return mesh;}
  grassTuft(x,z,w,h,mat,angle){
   const pos=[],idx=[],uv=[];
   for(let i=0;i<3;i++){
@@ -251,13 +305,18 @@ export class Field {
   B.VertexData.ComputeNormals(geom.positions,geom.indices,norm);data.positions=geom.positions;data.indices=geom.indices;data.uvs=geom.uvs;data.normals=norm;data.applyToMesh(mesh);
   const broad=(needle?(style.kind==='pine'?1.95:1.24):1.92)*s*style.width;
   mesh.scaling.set(broad,h-crownBase,broad*(.93+.12*artNoise(x,z)));mesh.position.set(x,crownBase,z);mesh.rotation.y=style.angle;
-  mesh.material=this.m['leaf'+style.tone];mesh.receiveShadows=true;mesh.isPickable=false;this.shadow.addShadowCaster(mesh);
+  mesh.material=this.m[(needle?'leaf':'foliage')+style.tone];mesh.receiveShadows=true;mesh.isPickable=false;this.shadow.addShadowCaster(mesh);
   if(!needle){
-   for(let i=0;i<2;i++){
-    const angle=style.angle+i*Math.PI+1.1,offset=broad*.57;
+   const core=new B.Mesh('inner irregular canopy',this.scene),cg=crownGeometry('oak'),cv=new B.VertexData(),cn=[];B.VertexData.ComputeNormals(cg.positions,cg.indices,cn);cv.positions=cg.positions;cv.indices=cg.indices;cv.normals=cn;cv.uvs=cg.uvs;cv.applyToMesh(core);core.scaling.set(broad*.54,(h-crownBase)*.76,broad*.55);core.position.set(x,crownBase+.22*(h-crownBase),z);core.rotation.y=style.angle;core.material=this.m['leaf'+style.tone];core.isPickable=false;
+   for(let i=0;i<3;i++){const angle=style.angle+i*2.09;
+    const branch=this.box('dark fork',x+Math.cos(angle)*.30*s,h*.54,z+Math.sin(angle)*.30*s,.115*s,1.8*s,.13*s,'trunk',false);
+    branch.rotation.z=-Math.cos(angle)*.49;branch.rotation.x=Math.sin(angle)*.49;
+   }
+   for(let i=0;i<4;i++){
+    const angle=style.angle+i*1.83+1.1,offset=broad*(.53+.18*artNoise(i+2,x+z));
     const lobe=new B.Mesh('secondary broadleaf crown',this.scene),v=new B.VertexData(),g=crownGeometry(i?'beech':'oak'),n=[];B.VertexData.ComputeNormals(g.positions,g.indices,n);v.positions=g.positions;v.indices=g.indices;v.uvs=g.uvs;v.normals=n;v.applyToMesh(lobe);
-    lobe.scaling.set(broad*.67,(h-crownBase)*.68,broad*.61);lobe.position.set(x+Math.sin(angle)*offset,crownBase+h*.08,z+Math.cos(angle)*offset);lobe.rotation.y=angle;
-    lobe.material=this.m['leaf'+((style.tone+i)%4)];lobe.isPickable=false;lobe.receiveShadows=true;this.shadow.addShadowCaster(lobe);
+    lobe.scaling.set(broad*(.52+.12*artNoise(z,i)),(h-crownBase)*(.45+.18*artNoise(x,i)),broad*.54);lobe.position.set(x+Math.sin(angle)*offset,crownBase+h*(.09+.18*artNoise(x+z,i)),z+Math.cos(angle)*offset);lobe.rotation.y=angle;
+    lobe.material=this.m['foliage'+((style.tone+i)%4)];lobe.isPickable=false;lobe.receiveShadows=true;this.shadow.addShadowCaster(lobe);
    }
   }
  }
@@ -266,7 +325,7 @@ export class Field {
   const count=this.mobile?240:420,wrap=(v,c,n)=>v+n*Math.round((c-v)/n);
   const drops=Array.from({length:count},(_,i)=>[artNoise(i*.71,217)*18,artNoise(i*.89,519)*10,artNoise(i*.77,711)*18,3.2+artNoise(i*.4,58)*1.6,.07+artNoise(i*.57,65)*.07]);
   const mesh=B.MeshBuilder.CreateLineSystem('fine autumn drizzle',{lines:drops.map(()=>[V(0,0,0),V(0,0,0)]),updatable:true,useVertexAlpha:true},this.scene);
-  mesh.isPickable=false;mesh.alwaysSelectAsActiveMesh=true;mesh.color=C('#bac9d9');mesh.alpha=.16;const data=new Float32Array(count*6);
+  mesh.isPickable=false;mesh.alwaysSelectAsActiveMesh=true;mesh.color=C('#bbc8dd');mesh.alpha=.13;const data=new Float32Array(count*6);
   const roofs=HOUSES.filter(h=>!h[4]);const dry=(x,y,z)=>y<4&&roofs.some(h=>Math.abs(x-h[0])<h[2]/2+.3&&Math.abs(z-h[1])<h[3]/2+.3);
   let last=-1;
   this.stepWeather=(time,player)=>{

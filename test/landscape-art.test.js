@@ -24,3 +24,11 @@ test('sky and macro terrain tones stay finite and bounded',()=>{
   assert.ok(skyTint(x,8,z).every(v=>v>=0&&v<=1));
  }
 });
+
+test('painted lamp wash and cutout foliage textures are bounded and deterministic',async()=>{
+ const {foliagePixels,glowPixels,roadTone}=await import('../docs/landscape-art.js');
+ const f=foliagePixels(64),g=glowPixels(64);assert.deepEqual(f,foliagePixels(64));
+ assert.ok(f.some((v,i)=>i%4===3&&v===0));assert.ok(f.some((v,i)=>i%4===3&&v===255));
+ assert.equal(g[3],0);assert.ok(g[(32*64+32)*4+3]>90);
+ for(let z=-50;z<50;z++)assert.ok(roadTone(2,z,9,true).every(v=>Number.isFinite(v)&&v>=0&&v<=1.5));
+});

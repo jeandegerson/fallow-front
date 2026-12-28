@@ -1,5 +1,5 @@
 import {CLASSES,equipment,classId} from './classes.js?v=18';
-import {Field} from './world.js?v=18';
+import {Field} from './world.js?v=19';
 import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=18';
 import {opponentInView} from './presentation.js?v=18';
 import {FieldSound} from './ambience.js?v=18';
