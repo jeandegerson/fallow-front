@@ -6,6 +6,12 @@ import {WebSocketServer,WebSocket} from 'ws';
 import {Match} from './docs/sim.js';
 const rooms=new Map(),clients=new Map(),root=resolve('docs'),MAX_ROOMS=16,MAX_PLAYERS=12;
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.mp3':'audio/mpeg','.md':'text/plain; charset=utf-8'};
+// Include reserved seats so returning players cannot overload one faction.
+function smallerArmy(room){
+ const counts=[0,0];
+ for(const p of room.players.values())counts[p.team]++;
+ return counts[0]===counts[1]?null:counts[0]<counts[1]?0:1;
+}
 const server=http.createServer(async(req,res)=>{
  let path;try{path=new URL(req.url,'http://localhost').pathname}catch{res.writeHead(400).end();return}
  if(path==='/rooms'){
@@ -13,11 +19,11 @@ const server=http.createServer(async(req,res)=>{
   for(const c of clients.values())if(c.room&&!c.until)active.set(c.room,(active.get(c.room)||0)+1);
   const list=[];
   for(const room of rooms.values())if(room.title)list.push({
-   id:room.code,title:room.title,online:active.get(room)||0,seats:room.players.size,capacity:MAX_PLAYERS
+   id:room.code,requiredTeam:smallerArmy(room),title:room.title,online:active.get(room)||0,seats:room.players.size,capacity:MAX_PLAYERS
   });
   res.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}).end(JSON.stringify(list));return;
  }
- if(path==='/health'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,rooms:rooms.size,players:clients.size,build:25}));return}
+ if(path==='/health'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,rooms:rooms.size,players:clients.size,build:26}));return}
  const name=path==='/'?'index.html':path.slice(1);
  if(!/^[a-zA-Z0-9_.-]+$/.test(name)){res.writeHead(404).end();return}
  try{let b=await readFile(resolve(root,name));res.writeHead(200,{'Content-Type':types[extname(name)]||'application/octet-stream','X-Content-Type-Options':'nosniff'}).end(b)}catch{res.writeHead(404).end('Not found')}
@@ -90,7 +96,8 @@ wss.on('connection',ws=>{
    rooms.set(code,room);
   }
   if(room.players.size>=MAX_PLAYERS){send(ws,{type:'error',message:'This room is full.'});return}
-  let team=m.team===0||m.team===1?m.team:null;const counts=[0,0];for(const q of room.players.values())counts[q.team]++;if(team!==null&&counts[team]>counts[1-team])team=1-team;
+  // Resolve at admission, even if the lobby preview was stale.
+  const team=smallerArmy(room)??(m.team===0||m.team===1?m.team:null);
   let p=room.add(c.id,name,false,team,m.classId);c.room=room;c.last=now;
   if(m.resumable===true){c.token=randomUUID();c.ws=ws;sessions.set(c.token,c)}
   send(ws,{type:'joined',token:c.token,id:c.id,room:code,title:room.title,team:p.team,state:room.snapshot(false)});

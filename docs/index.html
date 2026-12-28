@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#242820"><link rel="manifest" href="manifest.webmanifest?v=15"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Rifleman at the Front</title>
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body class="menu-mode">
 <canvas id="world" aria-label="Rifleman at the Front 3D battlefield"></canvas>
 <div id="grain"></div><div class="vignette"></div>
+<div id="office" aria-hidden="true"><div class="bureau"><canvas id="rain" width="242" height="272"></canvas><i class="light"></i><i class="seconds"></i><i class="steam"></i><i class="steam second"></i><i class="dial"></i></div></div>
 <main id="lobby">
   <header class="menu-overline">Western Front <span>·</span> Autumn 1944</header>
   <div class="intro">
@@ -23,12 +24,12 @@
       <div id="status" role="status">Preparing menu…</div>
     </div>
   </div>
-  <footer class="menu-footer"><span>Field Build 25</span><a href="audio-credits.md" target="_blank" rel="noopener">Sound credits</a></footer>
+  <footer class="menu-footer"><span>Field Build 26</span><button class="musicSwitch">Music · On</button><a href="audio-credits.md" target="_blank" rel="noopener">Sound credits</a></footer>
 </main>
 <section hidden id="rooms" aria-label="Multiplayer lobby">
  <div class="roster">
   <header><h2>Multiplayer</h2><span id="nickname"></span></header>
-  <div class="room-actions"><button id="backRooms">Back</button><button id="refreshRooms">Refresh</button><button id="create">Create room</button></div>
+  <div class="room-actions"><button id="backRooms">Back</button><button class="musicSwitch">Music · On</button><button id="refreshRooms" aria-label="Refresh">↻</button><button id="create">Create room</button></div>
   <div id="roomList" aria-label="Public rooms"></div>
   <div role="status" id="roomStatus"></div>
  </div>
@@ -52,11 +53,11 @@
  <div id="touchui"><div id="joystick"><i></i></div><div id="lookpad"></div><div class="touchbuttons"><button id="aim">AIM</button><button id="fire">FIRE</button><button id="reload">R</button><button id="jump">JUMP</button><button id="crouch">CROUCH</button></div></div>
  <div id="announcement" hidden><div id="announceTitle">DOWN</div><small id="announceSub">Reinforcements arriving…</small></div>
  <div id="scoreboard" hidden><div class="scorecard"><h2>FIELD REPORT</h2><div id="scores"></div></div></div>
- <div id="pausemenu" hidden><div class="pausecard"><h2>Paused</h2><p id="pausedesc">Click resume to return to the battlefield.</p><button id="resume" class="primary">Resume</button><button id="leave" class="secondary">Leave match</button><div class="controlnote">WASD MOVE · MOUSE LOOK · LMB FIRE · RMB AIM · SHIFT RUN · SPACE JUMP · C CROUCH · R RELOAD · Q SWITCH ITEM · TAB REPORT</div></div></div>
+ <div id="pausemenu" hidden><div class="pausecard"><h2>Paused</h2><p id="pausedesc">Click resume to return to the battlefield.</p><button id="resume" class="primary">Resume</button><button class="musicSwitch secondary">Music · On</button><button id="leave" class="secondary">Leave match</button><div class="controlnote">WASD MOVE · MOUSE LOOK · LMB FIRE · RMB AIM · SHIFT RUN · SPACE JUMP · C CROUCH · R RELOAD · Q SWITCH ITEM · TAB REPORT</div></div></div>
  <div id="toast" role="status"></div>
 </div>
 <button id="wide">Full screen</button><div id="rotate">Turn your device sideways to play</div><button id="tip" hidden>For full screen, open this page in Safari, tap Share → Add to Home Screen, then launch Rifleman at the Front from its icon. Tap to dismiss.</button><noscript>This game requires JavaScript and WebGL.</noscript>
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
-<script type="module" src="game.js?v=25"></script>
+<script type="module" src="game.js?v=26"></script>
 </body>
 </html>

@@ -187,3 +187,37 @@ body.menu-mode #rotate{display:none}
 #roomStatus.error{color:#f4b399}
 #roomtag{display:block;max-width:min(28vw,165px)}
 @media(max-width:440px),(max-height:420px){#rooms button{font-size:14px;padding:5px 9px}#rooms .roster{gap:6px}.public-room{flex-wrap:wrap;gap:5px}.public-room strong{font-size:15px}.public-room small{font-size:12px}}
+
+/* The office plate and window effects share a 1440 × 900 reference frame. */
+#office{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+body:not(.menu-mode) #office,body:has(#classmenu:not([hidden])) #office{display:none}
+.bureau{position:absolute;width:max(100vw,160vh);height:max(100vh,62.5vw);top:53%;left:50%;transform:translate(-50%,-53%);background:url('menu-room.webp?v=15') center/100% 100%}
+.bureau>*{position:absolute}
+#rain{left:67.8%;top:28.2%;width:16.806%;height:30.22%}
+.light{left:54%;top:22%;width:53%;height:68%;background:radial-gradient(ellipse at 53% 41%,#ffe79c85,transparent 7%),radial-gradient(ellipse at 50% 60%,#ffb13b50,transparent 54%);mix-blend-mode:screen;animation:lamp 7s ease-in-out infinite}
+.dial{top:56.5%;left:74.85%;width:4%;height:1%;background:#edb76466;box-shadow:0 0 8px #ffc17066}
+.seconds{top:27.7%;left:64.32%;height:2.25%;width:1px;background:#692a16;transform-origin:bottom;animation:tick 60s steps(60) infinite}
+.steam{left:76%;top:54.5%;height:5%;width:1.2%;border-left:2px solid #ffefd3;border-radius:60%;filter:blur(1px);animation:curl 4s ease-out infinite}
+.steam.second{animation-delay:-2s;left:76.5%}
+@keyframes tick{to{transform:rotate(360deg)}}
+@keyframes curl{0%{opacity:0;transform:translateY(75%) scale(.5)}30%{opacity:.32}to{transform:translate(-65%,-95%) scale(1.5) rotate(23deg);opacity:0}}
+@keyframes lamp{0%,100%{opacity:.86}50%,60%{opacity:1}55%{opacity:.79}}
+#lobby,.touch #lobby{background:linear-gradient(90deg,#100f0bee,#1b1913bf 32%,transparent 68%),linear-gradient(0deg,#17110bd9,transparent 32%,transparent 76%,#1312116e)}
+#rooms{background:#17140e77}
+#rooms .roster{padding:clamp(10px,3vh,28px);background:linear-gradient(125deg,#2b291ffa,#25231aed);border:1px solid #af9366;box-shadow:inset 0 0 0 4px #211d16,inset 0 0 0 5px #92784e66,0 12px 44px #09060099}
+#lobby .menu-action,#rooms button,#rooms #create,#classmenu button,.pausecard button,button.musicSwitch{
+ border:1px solid #92764f;border-top-color:#beaa7a;border-radius:2px;
+ background:linear-gradient(105deg,#aa7d3936,transparent 20%,#65512b22 85%,#bf915823),linear-gradient(#484638,#28271f);
+ color:#ede1c5;box-shadow:inset 0 0 0 2px #201d17,inset 0 0 0 3px #b69a615e,0 2px 4px #110b05aa;
+ font-family:Georgia,serif;text-shadow:0 1px 2px #100d09;letter-spacing:.025em
+}
+#lobby .menu-action:before{content:'';width:5px;height:5px;flex:none;background:#b69960;transform:rotate(45deg)}
+#lobby .menu-action small{margin-left:auto;color:#d1bf99}
+#lobby .menu-action:hover,#rooms button:hover,#classmenu button:hover,#classmenu button[aria-pressed=true],#deploy,#rooms #create{background:linear-gradient(#78613d,#47351f)!important;border-color:#c9ab75!important}
+#classmenu button:disabled{opacity:.48;cursor:default}
+#lobby .musicSwitch{padding:7px 11px;min-height:34px;font-size:12px}
+#lobby .menu-footer{gap:5px;flex-wrap:wrap}
+#rooms .room-actions{gap:5px;flex-wrap:wrap}
+#rooms .room-actions button{padding-inline:10px}
+@media(orientation:portrait){.bureau{left:82%;transform:translate(-82%,-53%)}#lobby,.touch #lobby{background:linear-gradient(#100d08d9,transparent 42%,#100e0bd9 68%,#100e0bfa)}}
+@media(prefers-reduced-motion:reduce){.bureau i{animation:none}.steam{display:none}}

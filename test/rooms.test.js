@@ -74,23 +74,26 @@ test('public lobby requires names, lists matches and admits players without appr
  t.after(()=>server.kill());
  await once(server.stdout,'data');
  const list=async()=>{const response=await fetch('http://localhost:'+port+'/rooms');assert.equal(response.headers.get('access-control-allow-origin'),'*');return response.json()};
- async function deploy(name,room){
+ async function deploy(name,room,team=0){
   const ws=new WebSocket('ws://localhost:'+port+'/play');
   t.after(()=>ws.terminate());
   await once(ws,'message');
-  ws.send(JSON.stringify({type:'join',public:true,create:!room,room,name,resumable:true}));
+  ws.send(JSON.stringify({type:'join',public:true,create:!room,room,name,team,resumable:true}));
   return {ws,msg:JSON.parse((await once(ws,'message'))[0])};
  }
  assert.equal((await deploy(' ')).msg.type,'error');
  assert.deepEqual(await list(),[]);
  const owner=await deploy('Arthur'),[r]=await list();
- assert.deepEqual(r,{title:'Arthur’s room',id:owner.msg.room,online:1,seats:1,capacity:12});
+ assert.deepEqual(r,{requiredTeam:1-owner.msg.team,title:'Arthur’s room',id:owner.msg.room,online:1,seats:1,capacity:12});
  const guest=await deploy('Léa',r.id);
  assert.equal(guest.msg.state.players[1].name,'Léa');
+ assert.notEqual(guest.msg.team,owner.msg.team);
+ assert.equal((await list())[0].requiredTeam,null);
  assert.equal((await list())[0].online,2);
  const seats=[owner,guest];
- for(let n=2;n<12;n++)seats.push(await deploy('Player '+n,r.id));
+ seats.push(...await Promise.all(Array.from({length:10},(_,n)=>deploy('Player '+n,r.id))));
  assert.equal((await list())[0].seats,12);
+ assert.equal(seats.filter(s=>s.msg.team===0).length,6);
  assert.equal((await deploy('Overflow',r.id)).msg.type,'error');
  await Promise.all(seats.map(async({ws})=>{
   ws.send(JSON.stringify({type:'leave'}));ws.close();await once(ws,'close');

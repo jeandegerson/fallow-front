@@ -48,7 +48,7 @@ async function refreshRooms(){
     count.textContent=r.online+' online · '+(r.capacity-r.seats)+' free';
     button.disabled=r.seats>=r.capacity;button.dataset.full=String(button.disabled);
     button.textContent=button.disabled?'Full':'Join';button.setAttribute('aria-label',button.textContent+' '+r.title);
-    button.onclick=()=>chooseClass(()=>join(r.id));
+    button.onclick=()=>chooseClass(()=>join(r.id),r.requiredTeam);
     row.append(title,count,button);list.append(row);
    }
    list.scrollTop=scroll;lastList=key;
@@ -61,6 +61,8 @@ setInterval(refreshRooms,4000);
 
 function toast(s){$('toast').textContent=s;$('toast').style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.opacity=0,1900)}
 function roomName(){return ($('callsign').value.trim().slice(0,20)||'Rifleman').replace(/[^\p{L}\p{N} _-]/gu,'')||'Rifleman'}
+import {bureauMusic} from './bureau.js?v=26';
+const score=bureauMusic(()=>mode!=='menu');
 function audioStart(){try{if(!sound)sound=new (window.AudioContext||window.webkitAudioContext)({latencyHint:"interactive"});if(!ambience)ambience=new FieldSound(sound);if(sound.state==='suspended')sound.resume()}catch{}}
 let shotBuffer=null;
 function soundShot(volume=.12){if(!sound||sound.state!=='running')return;try{if(!shotBuffer){let d=.40,b=sound.createBuffer(1,Math.round(sound.sampleRate*d),sound.sampleRate),arr=b.getChannelData(0),rumble=0;for(let i=0;i<arr.length;i++){let t=i/sound.sampleRate,n=Math.random()*2-1;rumble=.94*rumble+.06*n;arr[i]=(n*.72*Math.exp(-t*38)+rumble*1.25*Math.exp(-t*10))*.82;}shotBuffer=b;}let src=sound.createBufferSource(),filter=sound.createBiquadFilter(),gain=sound.createGain();src.buffer=shotBuffer;filter.type='lowpass';filter.frequency.value=2800;gain.gain.value=volume;src.connect(filter);filter.connect(gain);gain.connect(sound.destination);src.start();ambience?.cue('thump',volume*.32,0,.81)}catch{}}
@@ -76,7 +78,7 @@ function clickSound(){if(!sound||sound.state!=='running')return;let o=sound.crea
 function saveName(){menuName=roomName()}
 function resetInput(){throwHeldAt=0;touchStick=false;touchPointer=null;pendingTouchPointer=null;awareness=false;awarenessAt=0;keys.clear();stick=lookId=fireId=null;dragLook=null;pace=targetPace=0;tapUntil=0;stickX=stickZ=lookX=lookY=0;fire=false;aim=false;crouch=false;moveX=moveZ=0;sprint=false;reload=false;document.querySelectorAll('.touchbuttons button').forEach(b=>b.classList.remove('active'))}
 function pointer(){if(touch||document.pointerLockElement===canvas)return;try{let q=canvas.requestPointerLock?.();q?.catch?.(()=>{})}catch{}}
-function enter(kind,id,code,snap){jumpSeq=0;fireSeq=0;throwSeq=0;slot='rifle';throwHeldAt=0;switchPending=false;mode=kind;document.body.classList.remove('menu-mode');selfId=id;roomCode=code;connected=kind==='online';state=null;players.clear();field.reset();paused=false;scoreOpen=false;wasAlive=false;viewPlayer=null;pitch=-.12;resetInput();crouch=false;
+function enter(kind,id,code,snap){jumpSeq=0;fireSeq=0;throwSeq=0;slot='rifle';throwHeldAt=0;switchPending=false;mode=kind;score();document.body.classList.remove('menu-mode');selfId=id;roomCode=code;connected=kind==='online';state=null;players.clear();field.reset();paused=false;scoreOpen=false;wasAlive=false;viewPlayer=null;pitch=-.12;resetInput();crouch=false;
  $('lobby').hidden=true;$('classmenu').hidden=true;disposeClassPreview();$('hud').hidden=false;$('scoreboard').hidden=true;$('pausemenu').hidden=true;$('rooms').hidden=true;$('roomtag').textContent=kind==='online'?'MULTIPLAYER':'PRACTICE';$('feed').replaceChildren();$('announcement').hidden=true;audioStart();ambience?.start();applyState(snap,true);previousFrame=performance.now();nextFrame=0;field.engine.runRenderLoop(loop);if(!touch){toast('Click the battlefield to capture the mouse. ESC to pause.')}else toast('Drag farther on the left to jog or run. Swipe on the right to look.');}
 function ensureField(){if(field)return true;try{field=new Field(canvas);return true}catch(e){console.error(e);status(e.message+' Try a WebGL-capable browser.',true);return false}}
 function practice(){forgetSeat();saveName();audioStart();if(socket){socket.onclose=null;socket.close();socket=null}lockRoom(false);if(!ensureField())return;local=new Match('PRACTICE');let p=local.add('you',menuName,false,selectedTeam,selectedClass);const bots=['Miller','Rowan','Hale','Bauer','Voss','Keller','Falk'];for(let i=0;i<bots.length;i++)local.add('bot'+i,bots[i],true,i<3?selectedTeam:1-selectedTeam);enter('practice','you','PRACTICE',local.snapshot())}
@@ -153,7 +155,7 @@ function connect(request){
 }
 function returnMenu(message='Ready.',error=false){
  if(seat&&socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'leave'}));
- forgetSeat();if(socket){socket.onclose=null;socket.close();socket=null}mode='menu';document.body.classList.add('menu-mode');field?.engine.stopRenderLoop(loop);ambience?.stop();connected=false;local=null;selfId=null;paused=false;state=null;players.clear();viewPlayer=null;field?.reset();$('scope').hidden=true;$('classmenu').hidden=true;disposeClassPreview();resetInput();if(document.pointerLockElement)document.exitPointerLock();$('hud').hidden=true;lockRoom(false);showMenu();status(message,error)}
+ forgetSeat();if(socket){socket.onclose=null;socket.close();socket=null}mode='menu';score();document.body.classList.add('menu-mode');field?.engine.stopRenderLoop(loop);ambience?.stop();connected=false;local=null;selfId=null;paused=false;state=null;players.clear();viewPlayer=null;field?.reset();$('scope').hidden=true;$('classmenu').hidden=true;disposeClassPreview();resetInput();if(document.pointerLockElement)document.exitPointerLock();$('hud').hidden=true;lockRoom(false);showMenu();status(message,error)}
 function formatTime(t){t=Math.max(0,Math.ceil(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
 function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state=s;lastUpdate=performance.now();let incoming=new Map(s.players.map(p=>[p.id,p]));let p=incoming.get(selfId);if(!p)return;
  if(first||p.alive&&!wasAlive||!viewPlayer){correctionX=correctionZ=simAccum=0;prevX=p.x;prevZ=p.z;prevY=p.y||0;yaw=p.yaw;pitch=-.12;viewPlayer={...p,input:{}};crouch=false;slot='rifle';throwHeldAt=0;switchPending=false;fire=false;tapUntil=0}
@@ -276,7 +278,13 @@ function drawClassSelection(){
  b.onclick=()=>{selectedClass=c.id;for(const q of $('classchoices').children)q.setAttribute('aria-pressed',String(q.dataset.role===selectedClass))};$('classchoices').append(b)}
  disposeClassPreview();try{preview=Field.classPreview($('classpreview'),selectedTeam,CLASSES.map(c=>c.id));$('classstatus').textContent=''}catch(e){console.error(e);$('classstatus').textContent='Model preview is unavailable on this browser.'}
 }
-function chooseClass(fn){pendingDeploy=fn;selectedClass='rifleman';selectedTeam=0;$('rooms').hidden=true;$('lobby').hidden=true;$('classmenu').hidden=false;drawClassSelection()}
+function chooseClass(fn,required=null){
+ pendingDeploy=fn;selectedClass='rifleman';selectedTeam=required??0;
+ for(let i=0;i<2;i++){
+  const b=$('faction'+i);b.disabled=required!==null&&required!==i;
+  b.textContent=(i?'German · Ember':'American · Able')+(b.disabled?' · Larger side':'');
+ }
+ $('rooms').hidden=true;$('lobby').hidden=true;$('classmenu').hidden=false;drawClassSelection()}
 $('faction0').onclick=()=>{if(selectedTeam!==0){selectedTeam=0;drawClassSelection()}};
 $('faction1').onclick=()=>{if(selectedTeam!==1){selectedTeam=1;drawClassSelection()}};
 $('classback').onclick=()=>{pendingDeploy=null;disposeClassPreview();$('classmenu').hidden=true;showMenu()};
@@ -292,12 +300,12 @@ window.addEventListener('keydown',e=>{if(mode==='menu')return;if(['Tab','ArrowUp
  if(e.code==='Space')requestJump();if(e.code==='KeyC'&&!(viewPlayer?.y>0))crouch=!crouch;if(e.code==='KeyR')reload=true;if(e.code==='KeyQ')switchSlot();if(e.code==='Tab')toggleScores(true);if(e.code==='Escape'){if(!paused)pauseGame();else resume()}});
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')toggleScores(false)});
 function parkGame(){
- away=true;resetInput();toggleScores(false);ambience?.stop();clearTimeout(retryTimer);
+ away=true;score(true);resetInput();toggleScores(false);ambience?.stop();clearTimeout(retryTimer);
  if(seat&&socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'suspend'}));
 }
 function foreground(){
  if(document.hidden)return;
- const wasAway=away;away=false;
+ const wasAway=away;away=false;if(wasAway)score();
  previousFrame=performance.now();nextFrame=0;
  resizeGame();
  if(wasAway&&mode!=='menu'){audioStart();ambience?.start()}
