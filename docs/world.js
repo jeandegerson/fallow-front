@@ -31,8 +31,6 @@ export class Field {
   this.ground('fields',0,0,180,162,'grass',0);this.ground('main road',0,0,9,114,'road',.018);
   let road=this.ground('cross lane',0,0,105,6.7,'road',.025);road.material=this.m.road;
   this.ground('crossroads',0,0,15,15,'earth',.032);
-  // Muddy wheel tracks and rough verges, slightly above the road mesh.
-  this.mat('track','#77725e',this.texture('track','#514d3f'));for(let z=-50;z<55;z+=9){for(let x of [-1.25,1.25])this.ground('wheel rut',x+rand(-.12,.12),z+rand(-1,1),rand(.27,.43),rand(4,8),'track',.041)}for(let x=-48;x<52;x+=10){for(let z of [-1.15,1.15])this.ground('wheel rut',x+rand(-1,1),z+rand(-.12,.12),rand(4,9),rand(.24,.40),'track',.042)}
   for(let [x,z,w,d] of HOUSES){this.ground('yard',x,z,w+4,d+4,'earth',.021)}
   for(let [i,o] of WALLS.entries()){
    if(o.type==='sandbag'){let along=o.w>o.d,n=Math.ceil(Math.max(o.w,o.d)/.74);for(let row=0;row<3;row++)for(let j=0;j<n;j++){let p=(j-(n-1)/2)*.72+(row%2?.13:0);let a=this.ball('sandbags',o.x+(along?p:0),.15+row*.25,o.z+(along?0:p),along?.85:.55,.35,along?.60:.85,'sandbag');a.rotation.y=rand(-.1,.1)}}else{
