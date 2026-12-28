@@ -8,3 +8,8 @@ export function reloadPose(t){
  return {lower:pulse(t,0,.19,.72,1),free:pulse(t,.17,.39,.53,.77),turn:pulse(t,.08,.30,.63,.91),inspect:pulse(t,.36,.52,.69,.91)};
 }
 export function analogSpeed(pace,maxSprint){pace=clamp(pace);return 2.25+2.35*pace+(maxSprint-4.6)*Math.max(0,2*pace-1)**2}
+
+// Same floating joystick travel controls the low run, with a gentle lower band.
+export function crouchAnalogSpeed(pace,max=4.55){
+ pace=clamp(pace);return 1.35+.70*Math.min(1,pace*2)+(max-2.05)*Math.max(0,2*pace-1)**1.35;
+}

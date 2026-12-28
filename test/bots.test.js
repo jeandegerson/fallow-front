@@ -34,14 +34,35 @@ test('CPU terrain perception does not see through game structures or track hidde
 test('seeded practice game uses all movement modes, avoids blocked cells and has non-perfect CPU outcomes',()=>{
  let seed=1,rng=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32);
  const m=new Match('BOT_TEST',rng);for(let i=0;i<8;i++)m.add('p'+i,'P'+i,true,i%2);
- let shots=0,hits=0,modes=new Set(),travel=new Map(),last=new Map();
+ let shots=0,hits=0,modes=new Set(),coverPhases=new Set(),travel=new Map(),last=new Map();
  for(let i=0;i<3600;i++){m.tick(1/30);for(const e of m.events){shots+=+(e.type==='shot');hits+=+(e.type==='hit')}m.events.length=0;
-  for(const p of m.players.values()){assert.ok(!blocked(p.x,p.z));const s=m.brains.states.get(p.id);if(s)modes.add(s.mode);
+  for(const p of m.players.values()){assert.ok(!blocked(p.x,p.z));const s=m.brains.states.get(p.id);if(s){modes.add(s.mode);coverPhases.add(s.cover?.phase||"open");}
    const prev=last.get(p.id);if(prev&&p.alive)travel.set(p.id,(travel.get(p.id)||0)+Math.min(1,Math.hypot(p.x-prev.x,p.z-prev.z)));
    last.set(p.id,{x:p.x,z:p.z})
   }
  }
  for(const mode of ['explore','approach','engage','regroup','investigate'])assert.ok(modes.has(mode),mode);
- assert.ok(shots>25&&hits>0&&hits<shots);assert.ok([...travel.values()].every(t=>t>90));
+ assert.ok(coverPhases.has('travel')&&coverPhases.has('wait')&&coverPhases.has('open'));assert.ok(shots>25&&hits>0&&hits<shots);assert.ok([...travel.values()].every(t=>t>90));
  assert.ok(m.snapshot().players.every(p=>!('memory' in p)&&!('route' in p)));
+});
+test('game-map shelters are valid reachable markers, with protection based only on known avatar positions',async()=>{
+ const {makeShelters,chooseShelter,sheltered}=await import('../docs/cover.js');
+ const n=grid(),markers=makeShelters(n,WALLS),p={x:0,z:-8},known={x:0,z:8,y:0},goal={x:0,z:12};
+ assert.ok(markers.length>100&&markers.every(q=>!blocked(q.x,q.z)));
+ const slot=chooseShelter({nav:n,markers,p,known,goal,last:-1,reserved:[],walls:WALLS,rayBox});
+ assert.ok(slot);assert.ok(sheltered(slot,known,WALLS,rayBox));
+ assert.ok(n.route(p,slot).length);
+ const next=chooseShelter({nav:n,markers,p,known,goal,last:slot.id,reserved:[slot],walls:WALLS,rayBox});
+ assert.ok(!next||next.id!==slot.id&&Math.hypot(next.x-slot.x,next.z-slot.z)>=1.6);
+});
+test('CPU takes a crouched shelter pause and resumes independently, rather than stopping forever',()=>{
+ const brains=new BotBrains(WORLD,WALLS,rayBox,()=>.5),p=player('p','P',0),q=player('q','Q',1);
+ Object.assign(p,{x:0,z:-8,yaw:0});Object.assign(q,{x:0,z:8,yaw:Math.PI});
+ const s=brains.state(p,0);Object.assign(s,{mode:'approach',memory:{id:q.id,x:q.x,z:q.z,at:2},goal:{x:0,z:12},coverNext:0});
+ brains.coverPlan(p,s,[p,q],2,false);assert.equal(s.cover?.phase,'travel');
+ Object.assign(p,{x:s.cover.slot.x,z:s.cover.slot.z});brains.coverPlan(p,s,[p,q],3,false);
+ assert.equal(s.cover.phase,'wait');const waitUntil=s.cover.until;
+ brains.coverPlan(p,s,[p,q],waitUntil-.1,true);assert.ok(s.cover.until>=waitUntil);
+ s.memory=null;brains.coverPlan(p,s,[p,q],7,false);assert.equal(s.cover,null);
+ assert.ok(s.coverNext>7);
 });

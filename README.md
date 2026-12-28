@@ -18,3 +18,5 @@ No persistence or accounts in this prototype. Room codes are not authentication.
 
 
 Build 11 balances fictional avatar hit regions (head 100, helmet 70, chest 42, limb 23 HP) and makes crosshair size reflect virtual spread from movement and aiming. Practice NPCs use a reusable static navigation grid, bounded perception and short-term memories. Decisions are staggered, and all NPC actions go through the same game simulation as human input.
+
+Build 12 adds crouched running at 4.55 game units/s (full joystick or Shift while crouched). CPU navigation uses validated map shelter markers, short shelter pauses, recent perception and bounded transitions back to ordinary movement. Cover selection is staggered and uses existing collision geometry; decorative scenery remains non-colliding.

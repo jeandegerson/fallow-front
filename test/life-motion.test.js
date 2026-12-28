@@ -31,3 +31,14 @@ test('recorded shot playback skips the quiet 401ms lead-in',async()=>{
  assert.equal(audio.recording('shot',.95),true);assert.equal(audio.recording('reload',.82,0,.2),true);
  assert.deepEqual(starts,[[0,.401],[0,.2]]);
 });
+test('crouched running reaches a lower sprint speed with independent low walking pace',async()=>{
+ const {CROUCH_RUN_SPEED}=await import('../docs/sim.js');const {crouchAnalogSpeed}=await import('../docs/life-motion.js');
+ assert.ok(CROUCH_RUN_SPEED<SPRINT_SPEED&&CROUCH_RUN_SPEED>4.1);
+ assert.equal(crouchAnalogSpeed(.5,CROUCH_RUN_SPEED),2.05);
+ assert.equal(crouchAnalogSpeed(1,CROUCH_RUN_SPEED),CROUCH_RUN_SPEED);
+ for(let i=1;i<=20;i++)assert.ok(crouchAnalogSpeed(i/20)>=crouchAnalogSpeed((i-1)/20));
+ const p=player('p','P',0);Object.assign(p,{x:12,z:-50});p.input={crouch:true,sprint:true,mz:1,yaw:0};
+ for(let i=0;i<30;i++)move(p,1/30);assert.ok(p.crouch&&p.sprint);assert.ok(Math.abs(p.vz-CROUCH_RUN_SPEED)<.0001);
+ p.input={crouch:true,aim:true,sprint:true,mz:1,yaw:0};for(let i=0;i<20;i++)move(p,1/30);
+ assert.equal(p.sprint,false);assert.ok(Math.abs(p.vz-2.05)<.001);
+});

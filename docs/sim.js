@@ -2,6 +2,7 @@ import {BotBrains} from './bot.js?v=11';
 // Shared game rules: browser practice and authoritative multiplayer server.
 export const WORLD={x:62,z:56};
 export const SPRINT_SPEED=5.8;
+export const CROUCH_RUN_SPEED=4.55;
 export const WALLS=[];
 const add=(x,z,w,d,h=3,type='stone')=>WALLS.push({x,z,w,d,h,type});
 function house(x,z,w,d,broken=false){
@@ -33,8 +34,8 @@ export function move(p,dt){let i=p.input;if(!p.alive||!i)return;
   p.jumpToken=i.jump;
   if(!(p.y>0)&&!p.crouch){p.y=0;p.vy=4.25;}
  }
- let height=p.y||0,vertical=p.vy||0;p.aim=!!i.aim;p.sprint=!!i.sprint&&z>0&&!p.aim&&!p.crouch;
- let speed=p.crouch?2.05:p.aim?2.8:p.sprint?SPRINT_SPEED:4.1;
+ let height=p.y||0,vertical=p.vy||0;p.aim=!!i.aim;p.sprint=!!i.sprint&&z>0&&!p.aim;
+ let speed=p.crouch?(p.sprint?CROUCH_RUN_SPEED:2.05):p.aim?2.8:p.sprint?SPRINT_SPEED:4.1;
  let heading=Number.isFinite(i.heading)?i.heading:p.yaw;
  const tx=(Math.cos(heading)*x+Math.sin(heading)*z)*speed/m,tz=(-Math.sin(heading)*x+Math.cos(heading)*z)*speed/m;
  // Actual world-space inertia. A full sprint takes about 0.43 s to stop;

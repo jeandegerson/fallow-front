@@ -1,9 +1,9 @@
-import {Field} from './world.js?v=11';
-import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=11';
+import {Field} from './world.js?v=12';
+import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=12';
 import {opponentInView} from './presentation.js?v=5';
-import {FieldSound} from './ambience.js?v=11';
-import {analogSpeed} from './life-motion.js';
-import {SPRINT_SPEED} from './sim.js?v=11';
+import {FieldSound} from './ambience.js?v=12';
+import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=12';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=12';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -74,10 +74,11 @@ let tapUntil=0,stickX=0,stickZ=0,lookX=0,lookY=0;function aimDelta(dx,dy){if(pau
 function currentInput(p){let x=stickX+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=stickZ+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
  const trigger=!paused&&(fire||performance.now()<tapUntil)
  if(trigger)sprint=false;
- const analog=touch&&!sprint&&Math.hypot(stickX,stickZ)>.0001&&!aim&&!crouch
- const speed=analogSpeed(pace,SPRINT_SPEED)
- const autoRun=analog&&speed>4.1&&z>0&&!trigger
- if(analog){const ratio=Math.min(1,speed/(autoRun?SPRINT_SPEED:4.1));x*=ratio;z*=ratio}
+ const analog=touch&&!sprint&&Math.hypot(stickX,stickZ)>.0001&&!aim
+ const speed=crouch?crouchAnalogSpeed(pace,CROUCH_RUN_SPEED):analogSpeed(pace,SPRINT_SPEED);
+ const base=crouch?2.05:4.1,max=crouch?CROUCH_RUN_SPEED:SPRINT_SPEED;
+ const autoRun=analog&&speed>base+.01&&z>0&&!trigger;
+ if(analog){const ratio=Math.min(1,speed/(autoRun?max:base));x*=ratio;z*=ratio}
  let a=trigger||aim?field.aim(p,yaw,pitch):{yaw,pitch}; // camera-center aim; the server owns all damage and wall tests.
  // Align shooting to the shoulder camera. Movement is still directed by the camera heading.
  return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&!trigger&&(autoRun||sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim,fire:trigger,reload:!paused&&reload,jump:paused?0:jumpSeq}}
