@@ -9,31 +9,46 @@ export class Field {
   const mobile=navigator.maxTouchPoints>0;
   this.engine=new B.Engine(canvas,false,{preserveDrawingBuffer:false,stencil:false},false);
   this.engine.setHardwareScalingLevel(Math.max(1,Math.sqrt(innerWidth*innerHeight/(mobile?510000:1200000))));
-    this.scene=new B.Scene(this.engine);this.scene.clearColor=new B.Color4(.61,.67,.66,1);this.scene.fogMode=B.Scene.FOGMODE_EXP2;this.scene.fogColor=C('#919293');this.scene.fogDensity=.019;
+    this.scene=new B.Scene(this.engine);this.scene.clearColor=new B.Color4(.61,.67,.66,1);this.scene.fogMode=B.Scene.FOGMODE_EXP2;this.scene.fogColor=C('#b7bcc0');this.scene.fogDensity=.025;
   this.scene.ambientColor=C('#555851');this.scene.skipPointerMovePicking=true;
   this.camera=new B.FreeCamera('camera',V(30,12,-42),this.scene);this.camera.minZ=.15;this.camera.maxZ=220;this.camera.fov=.83;this.camera.inputs.clear();this.camera.setTarget(V(0,1,0));
   let hemi=new B.HemisphericLight('cloud light',V(-.3,1,.1),this.scene);hemi.intensity=.93;hemi.diffuse=C('#d4d8d0');hemi.groundColor=C('#676453');
-  let sun=new B.DirectionalLight('late autumn light',V(.5,-.9,.65),this.scene);sun.position=V(-35,65,-36);sun.intensity=.83;sun.diffuse=C('#e4d4b6');
+  let sun=new B.DirectionalLight('late autumn light',V(.5,-.9,.65),this.scene);sun.position=V(-35,65,-36);sun.intensity=.83;sun.diffuse=C('#dfdfda');
   this.shadow=new B.ShadowGenerator(matchMedia('(pointer:coarse)').matches?512:1024,sun);this.shadow.useBlurExponentialShadowMap=!mobile;this.shadow.blurKernel=8;this.shadow.bias=.002;this.shadow.normalBias=.04;sun.shadowMinZ=1;sun.shadowMaxZ=150;sun.autoCalcShadowZBounds=false;
   this.m={};this.characters=new Map;this.ragdolls=[];this.effects=[];this.ready=false;this.makeMaterials();this.build();
   const sky=B.MeshBuilder.CreateSphere('sky',{diameter:330,segments:16,sideOrientation:B.Mesh.BACKSIDE},this.scene)
   sky.infiniteDistance=true;sky.applyFog=false;sky.isPickable=false
   const skyMat=new B.StandardMaterial('sky wash',this.scene),tex=new B.DynamicTexture('cloud bank',{width:512,height:256},this.scene,false,B.Texture.NEAREST_SAMPLINGMODE)
   const ctx=tex.getContext(),g=ctx.createLinearGradient(0,0,0,256)
-  for(const [y,c] of [[0,'#3c4754'],[.39,'#767e88'],[.5,'#c5c1b5'],[.61,'#767e88'],[1,'#3c4754']])g.addColorStop(y,c)
+  for(const [y,c] of [[0,'#3c4754'],[.39,'#929fac'],[.5,'#efede5'],[.61,'#929fac'],[1,'#3c4754']])g.addColorStop(y,c)
   ctx.fillStyle=g;ctx.fillRect(0,0,512,256)
   for(let i=0;i<70;i++){let x=rand(0,512),y=rand(88,123);for(let j=0;j<15;j++){ctx.fillStyle='rgba(245,231,206,.085)';ctx.fillRect(x+rand(-18,18),y+rand(-3,3),rand(5,27),rand(1,4))}}
+  // Layer soft, uneven banks of cloud above the horizon.
+  const pixels=ctx.getImageData(0,0,512,256),data=pixels.data
+  for(const size of [64,32,16,8,4]){
+   const n=512/size,noise=Array.from({length:n*(n+1)},()=>rng()-.5)
+   for(let y=0;y<256;y++)for(let x=0;x<512;x++){
+    const u=x/size,v=y*1.8/size,i=Math.floor(u),j=Math.floor(v)
+    const f=t=>t*t*(3-2*t),a=f(u-i),b=f(v-j)
+    const row=k=>noise[k*n+i]*(1-a)+noise[k*n+(i+1)%n]*a
+    const val=(row(j)*(1-b)+row(j+1)*b)*Math.sqrt(size)*7*Math.min(1,Math.abs(y-128)/19)
+    for(let k=0;k<3;k++)data[(y*512+x)*4+k]+=val
+   }
+  }
+  ctx.putImageData(pixels,0,0)
   tex.update();skyMat.disableLighting=true;skyMat.emissiveTexture=tex;sky.material=skyMat;this.ready=true;window.addEventListener('resize',()=>this.engine.resize());}
  mat(name,color,tex=null){let m=new B.StandardMaterial(name,this.scene);m.diffuseColor=C(color);m.specularColor=C('#151910');m.ambientColor=C('#5b5e55');if(tex)m.diffuseTexture=tex;this.m[name]=m;return m}
  texture(name,base,kind){let t=new B.DynamicTexture(name,{width:128,height:128},this.scene,false,B.Texture.NEAREST_SAMPLINGMODE);let c=t.getContext();c.fillStyle=base;c.fillRect(0,0,128,128);
-  for(let i=0;i<2400;i++){let dark=rng()<.54;c.fillStyle=dark?'rgba(19,23,13,'+rand(.05,.26)+')':'rgba(228,221,188,'+rand(.04,.22)+')';let s=rng()<.08?rand(3,9):rand(1,3);c.fillRect(rand(0,128),rand(0,128),s,s)}
+  for(let i=0;i<2400;i++){let dark=rng()<.54;c.fillStyle=dark?'rgba(19,23,13,'+rand(.04,.17)+')':'rgba(228,221,188,'+rand(.03,.16)+')';let s=rng()<.08?rand(3,9):rand(1,3);c.fillRect(rand(0,128),rand(0,128),s,s)}
   if(kind==='stone'){for(let y=0;y<128;y+=16){let offset=(y/16)%2?12:0;c.fillStyle='#3e423a66';c.fillRect(0,y,128,2);for(let x=-offset;x<128;x+=26){c.fillRect(x,y,2,16);c.fillStyle='#ccd0bd28';c.fillRect(x+2,y+2,22,1);c.fillStyle='#3e423a66'}}}
   if(kind==='plank'){for(let x=0;x<128;x+=16){c.fillStyle='#211b1455';c.fillRect(x,0,2,128);for(let i=0;i<12;i++)c.fillRect(x+rand(2,14),rand(0,128),1,rand(2,20));}}
   if(kind==='roof'){for(let y=0;y<128;y+=15){c.fillStyle='#20231f80';c.fillRect(0,y,128,3);for(let x=0;x<128;x+=22)c.fillRect(x+((y/15)%2?11:0),y,2,15)}}
   t.wrapU=t.wrapV=B.Texture.WRAP_ADDRESSMODE;t.update();return t}
- makeMaterials(){const m=(n,c,tex,kind)=>this.mat(n,c,tex?this.texture(n,tex,kind):null);m('grass','#a7a58a','#65614e');m('earth','#bcb098','#78755c');m('road','#b2a68f','#736859');m('stone','#b9b8a4','#827c72','stone');m('wall','#b7b49c','#827e6a','stone');m('roof','#77796e','#68675a','roof');m('wood','#a39073','#77705c','plank');m('darkwood','#535345','#534b3c','plank');m('crate','#c2b096','#8c7854','plank');m('sandbag','#a6a18a','#a09476');m('trunk','#655b43');m('leaf0','#424e36');m('leaf1','#596044');m('leaf2','#746d43');m('leaf3','#626a50');m('rubble','#888a7f');m('window','#20251e');m('metal','#414643');m('blue','#697a68');m('red','#766658');m('blueLeg','#545b46');m('redLeg','#5b554a');m('skin','#b29b7e');m('helm0','#58634b');m('helm1','#777568');m('strap','#413c2d');m('boot','#34332b');m('rifle','#66543b');m('straw','#a49b62');m('cloud','#9caaa4');m('canvas','#89775a');m('flap','#a19570');
+ makeMaterials(){const m=(n,c,tex,kind)=>this.mat(n,c,tex?this.texture(n,tex,kind):null);m('grass','#a7a58a','#57584e');m('earth','#bcb098','#78755c');m('road','#b2a68f','#64625d');m('stone','#b9b8a4','#827c72','stone');m('wall','#b7b49c','#827e6a','stone');m('roof','#77796e','#68675a','roof');m('wood','#a39073','#77705c','plank');m('darkwood','#535345','#534b3c','plank');m('crate','#c2b096','#8c7854','plank');m('sandbag','#a6a18a','#a09476');m('trunk','#655b43');m('leaf0','#424e36');m('leaf1','#596044');m('leaf2','#746d43');m('leaf3','#626a50');m('rubble','#888a7f');m('window','#20251e');m('metal','#414643');m('blue','#485044');m('red','#4a5057');m('blueLeg','#545b46');m('redLeg','#5b554a');m('skin','#b68771');m('helm0','#343a34');m('helm1','#343940');m('strap','#413c2d');m('boot','#34332b');m('rifle','#66543b');m('straw','#a49b62');m('cloud','#9caaa4');m('canvas','#635e48');m('flap','#777057');
   for(const name of ['blue','red','blueLeg','redLeg','canvas','flap','helm0','helm1','strap']){
-   const tex=this.texture(name+' weave','#cbbeaa');tex.uScale=2;this.m[name].diffuseTexture=tex
+   const tex=this.texture(name+' weave','#c7c6bf');const cloth=tex.getContext()
+   for(let y=0;y<128;y++){cloth.fillStyle='rgba(25,25,24,'+(.08+.065*Math.sin(y*.24)+.055*Math.sin(y*.51))+')';cloth.fillRect(0,y,128,1)}
+   tex.update();tex.uScale=1;this.m[name].diffuseTexture=tex
   }}
  box(name,x,y,z,w,h,d,mat,shadow=true){let a=B.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},this.scene);a.position.set(x,y,z);a.material=this.m[mat];a.receiveShadows=true;a.isPickable=false;if(shadow)this.shadow.addShadowCaster(a);return a}
  ball(name,x,y,z,sx,sy,sz,mat,shadow=true){let a=B.MeshBuilder.CreateSphere(name,{segments:5,diameter:1},this.scene);a.convertToFlatShadedMesh();a.scaling.set(sx,sy,sz);a.position.set(x,y,z);a.material=this.m[mat];a.isPickable=false;a.receiveShadows=true;if(shadow)this.shadow.addShadowCaster(a);return a}
@@ -45,7 +60,7 @@ export class Field {
    ctx.fillStyle=rng()<.52?'rgba(38,30,23,.19)':'rgba(216,198,176,.15)'
    ctx.fillRect(x,y,rand(.7,3.6),rand(.7,2.5))
   }
-  dirt.update();dirt.uScale=1;dirt.vScale=1;
+  dirt.update();dirt.updateSamplingMode(B.Texture.BILINEAR_SAMPLINGMODE);dirt.uScale=1;dirt.vScale=1;
   this.ground('fields',0,0,180,162,'grass',0);for(const [name,w,d,y] of [['main road',9,114,.018],['cross lane',105,6.7,.025]]){
    const lane=this.ground(name,0,0,w,d,'road',y),pos=lane.getVerticesData(B.VertexBuffer.PositionKind),uv=[]
    for(let i=0;i<pos.length;i+=3)uv.push(pos[i]/4,pos[i+2]/4)
@@ -114,29 +129,48 @@ export class Field {
   const box=(parent,x,y,z,w,h,d,m)=>{let a=this.box('kit',x,y,z,w,h,d,m,false);a.parent=parent;return a}
   const tube=(parent,x,y,z,h,top,bottom,m,n=8)=>{let a=B.MeshBuilder.CreateCylinder('cloth',{height:h,diameterTop:top,diameterBottom:bottom,tessellation:n},this.scene);a.parent=parent;a.position.set(x,y,z);a.material=this.m[m];a.isPickable=false;a.receiveShadows=true;return a}
   const body=node(root,0,0,0),head=node(root,0,0,0),gun=node(root,0,0,0)
-  let jacket=tube(body,0,.02,0,.62,.52,.41,coat);jacket.scaling.z=.69;this.shadow.addShadowCaster(jacket)
-  tube(body,0,.32,0,.12,.25,.29,coat)
-  let belt=tube(body,0,-.17,0,.095,.48,.48,'strap');belt.scaling.z=.78
-  let pack=box(body,0,.075,-.202,.365,.36,.19,'canvas')
-  box(body,0,.15,-.302,.37,.14,.03,'flap')
-  box(body,0,-.095,-.295,.31,.075,.04,'strap')
-  tube(body,0,.297,-.198,.44,.146,.146,'flap').rotation.z=Math.PI/2
-  for(let side of [-1,1]){
-   box(body,side*.117,.083,-.325,.032,.38,.024,'strap')
-   box(body,side*.117,.027,-.343,.046,.041,.014,'metal')
-   box(body,side*.157,.09,.145,.05,.43,.031,'canvas').rotation.z=-side*.19
-   box(body,side*.204,-.155,-.1,.119,.168,.148,'flap')
-   tube(body,side*.118,.297,-.198,.035,.154,.154,'strap').rotation.z=Math.PI/2
+  // Elliptical cross sections follow the cut of each garment.
+  const form=(parent,material,rows,N=10)=>{
+   const mesh=new B.Mesh('tailored '+material,this.scene),v=new B.VertexData(),pos=[],idx=[],uv=[],norm=[]
+   rows.forEach(([y,rx,rz,z=0,x=0],i)=>{
+    for(let k=0;k<=N;k++){const angle=k*Math.PI*2/N
+     pos.push(x+rx*Math.sin(angle),y,z+rz*Math.cos(angle));uv.push(k/N,i/(rows.length-1))
+     if(i&&k){const n=i*(N+1)+k;idx.push(n-N-2,n-1,n,n-N-2,n,n-N-1)}
+    }
+   })
+   B.VertexData.ComputeNormals(pos,idx,norm);v.positions=pos;v.indices=idx;v.normals=norm;v.uvs=uv;v.applyToMesh(mesh);mesh.parent=parent;mesh.material=this.m[material];mesh.isPickable=false;mesh.receiveShadows=true;return mesh
   }
-  tube(head,0,0,.01,.245,.229,.17,'skin')
-  tube(head,0,-.139,0,.116,.15,.167,'skin')
-  box(head,0,.012,-.074,.174,.138,.078,'darkwood')
-  for(const side of [-1,1])box(head,side*.105,-.012,.015,.021,.172,.027,'strap').rotation.x=-.42
-  box(head,0,.001,.122,.044,.065,.048,'skin')
-  box(head,0,.037,.11,.154,.019,.016,'strap')
-  tube(head,0,.085,0,.048,.326,.354,hat,12).scaling.z=1.09
-  tube(head,0,.155,0,.114,.217,.326,hat,12).scaling.z=1.08
-  tube(head,0,.114,0,.027,.32,.336,'strap',12).scaling.z=1.09
+  const jacket=form(body,coat,[[-.349,.195,.143],[-.31,.238,.173],[-.197,.205,.148],[-.125,.228,.174],[-.075,.214,.158],[.117,.256,.183],[.22,.27,.165],[.271,.205,.142],[.305,.115,.109],[.32,.084,.081]])
+  form(body,coat,[[.245,.156,.139],[.326,.136,.122],[.36,.13,.123],[.364,.084,.09]])
+  form(body,'strap',[[-.219,.23,.173],[-.132,.226,.172]])
+  form(body,'canvas',[[-.061,.115,.06,-.211],[-.04,.175,.112,-.211],[.163,.188,.104,-.211],[.244,.163,.081,-.211],[.25,0,0,-.211]],8)
+  form(body,'flap',[[.088,.176,.113,-.217],[.11,.192,.124,-.217],[.215,.186,.115,-.217],[.25,.162,.084,-.217]],8)
+  box(body,0,.118,-.349,.032,.23,.017,'strap')
+  box(body,0,.12,-.361,.054,.037,.012,'metal')
+  tube(body,0,-.075,-.315,.43,.032,.035,'darkwood').rotation.z=.09
+  for(let side of [-1,1]){
+   box(body,side*.139,.036,-.173,.044,.48,.027,'strap').rotation.z=-side*.22
+   for(let k=0;k<2;k++){const x=side*(.166+k*.072),z=-.138+k*.084
+    box(body,x,-.177,z,.085,.117,.092,'canvas')
+    box(body,x,-.151,z-.046,.087,.049,.014,'flap')
+    box(body,x,-.161,z-.057,.016,.018,.01,'metal')}
+  }
+  form(body,'flap',[[-.436,.04,.03,-.151,.21],[-.411,.093,.058,-.151,.21],[-.285,.088,.056,-.151,.21],[-.25,.044,.033,-.151,.21],[-.246,0,0,-.151,.21]])
+  tube(body,.21,-.235,-.151,.044,.051,.051,'metal')
+  form(head,'skin',[[-.165,.045,.054,.036],[-.133,.076,.081,.029],[-.065,.101,.104,.012],[.014,.115,.118],[.092,.108,.111]])
+  tube(head,0,-.157,0,.145,.15,.157,'skin')
+  form(head,'darkwood',[[-.081,.085,.049,-.052],[.008,.112,.079,-.048],[.08,.111,.079,-.048]])
+  for(const side of [-1,1]){
+   box(head,side*.106,-.035,.007,.026,.072,.045,'skin')
+   box(head,side*.1,-.039,.042,.012,.164,.021,'strap').rotation.x=-.4
+   box(head,side*.044,.004,.108,.052,.014,.013,'darkwood')
+  }
+  box(head,0,-.026,.119,.031,.061,.035,'skin')
+  form(head,hat,[[.013,0,0],[.014,.164,.19],[.037,.166,.19],[.059,.151,.177],[.119,.144,.164],[.163,.12,.14],[.192,.081,.098],[.205,0,0]],14)
+  form(head,'strap',[[.045,.16,.187],[.061,.155,.181]],14)
+  box(head,.052,.103,-.158,.038,.038,.009,'canvas').rotation.z=.785
+  box(gun,0,-.024,-.097,.084,.133,.23,'rifle')
+  box(gun,0,-.024,-.216,.088,.137,.015,'metal')
   box(gun,0,0,.32,.078,.108,.65,'rifle')
   box(gun,0,.052,.65,.045,.052,.72,'metal')
   box(gun,0,-.068,.35,.06,.1,.105,'metal')
@@ -145,10 +179,11 @@ export class Field {
   for(let i of [3,6,9,12]){
    let arm=i<9
    for(let k=0;k<2;k++){
-    let mesh=tube(root,0,0,0,1,arm?.168:.211,arm?.126:.159,arm?coat:leg)
+    const radius=arm?(k?.079:.103):(k?.098:.119)
+    let mesh=form(root,arm?coat:leg,[[-.52,.46],[-.43,.82],[-.31,.98],[-.21,.92],[.05,1],[.23,.89],[.29,.96],[.43,.78],[.52,.55]].map(([y,r])=>[y,radius*r,radius*r*.96]),8)
     this.shadow.addShadowCaster(mesh)
     links.push({a:i+k,b:i+k+1,mesh})
-    if(k===1)tube(mesh,0,.37,0,.35,arm?.119:.169,arm?.144:.174,arm?'skin':'boot')
+    if(k===1)form(mesh,arm?'skin':'boot',arm?[[.32,.055,.053],[.456,.062,.068],[.563,.039,.047],[.58,0,0]]:[[-.14,.094,.096],[-.05,.103,.099],[.29,.074,.079],[.51,.081,.087]])
    }
    if(!arm)boots.push(box(root,0,0,0,.158,.137,.282,'boot'))
   }
@@ -181,19 +216,20 @@ export class Field {
   let a=root.rotation.y,side=(Math.cos(a)*dx-Math.sin(a)*dz)/(dist||1),forward=(Math.sin(a)*dx+Math.cos(a)*dz)/(dist||1)
   c.pace+=(Math.min(1,dist/(dt*3)) - c.pace)*blend(16)
   c.duck+=(Number(!!q.crouch)-c.duck)*blend(14)
-  c.weight+=(Number(!!q.aim)-c.weight)*blend(18)
+  c.ready=Math.max(0,(c.ready||0)-dt);c.weight+=(Number(!!q.aim||c.ready>0)-c.weight)*blend(18)
   c.load+=(Number(!!q.reloadUntil)-c.load)*blend(10)
   c.phase+=dist*(q.sprint?3.8:4.8);c.kick*=Math.exp(-dt*13)
-  const t=c.phase,w=c.pace,d=c.duck,h=.89-.415*d+.032*w*Math.cos(2*t),lean=.05+.16*d+w*(q.sprint?.15:.064),sway=.044*w*Math.sin(t)+clamp(turn,-.4,.4)*.12
-  const j=[V(sway,h+.74,lean+.04),V(sway,h+.49,lean),V(0,h,0)]
-  const gun=c.gun;gun.position.set(.206-.06*c.weight,h+.385+.095*c.weight-.17*c.load,lean+.095-c.kick*.065)
-  gun.rotation.set(-q.pitch+.17*(1-c.weight)+.48*c.load-.13*c.kick,-.11-.35*c.load,0)
-  const grip=z=>V(gun.position.x+Math.sin(gun.rotation.y)*z,gun.position.y-Math.sin(gun.rotation.x)*z,gun.position.z+Math.cos(gun.rotation.x)*z)
+  const t=c.phase,w=c.pace,d=c.duck,h=.89-.415*d+.032*w*Math.cos(2*t),lean=.105+.14*d+w*(q.sprint?.16:.085),sway=.044*w*Math.sin(t)+clamp(turn,-.4,.4)*.12
+  const j=[V(sway,h+.657,lean+.079),V(sway,h+.49,lean),V(0,h,0)]
+  const gun=c.gun;const carry=(1-c.weight),swing=Math.sin(t)*w
+  gun.position.set(.188+.215*carry+.043*swing,h+.445-.218*carry-.105*c.load+.036*w*Math.cos(2*t),lean+.056-.048*carry-c.kick*.073)
+  gun.rotation.set(-q.pitch+.17*(1-c.weight)+.48*c.load-.13*c.kick,-.119-.89*carry-.29*c.load,0)
+  const grip=z=>V(gun.position.x+Math.sin(gun.rotation.y)*z,gun.position.y-Math.sin(gun.rotation.x)*z,gun.position.z+Math.cos(gun.rotation.x)*Math.cos(gun.rotation.y)*z)
   for(let s of [-1,1]){
    let i=s<0?3:6,b=i===3?9:12,step=Math.sin(t)*w*s*(.257+.07*Number(!!q.sprint)),lift=Math.max(0,s*Math.cos(t))*w
    j[i]=V(sway+s*.222,h+.477,lean)
-   j[i+1]=V(s*.298,h+.23+.08*c.weight,lean+.146)
-   j[i+2]=grip(s<0?.46:.19)
+   j[i+1]=V(s*(.31+.044*w),h+.197+.109*c.weight+.033*s*swing,lean+.127-.19*carry*(s>0?1:0))
+   j[i+2]=grip(s<0?.591:.162)
    if(s<0)j[i+2].y+=c.load*(.11*Math.sin(performance.now()*.012)-.11)
    j[b]=V(s*.123,h-.025,0)
    j[b+1]=V(s*.127+step*side*.51,h*.51+.045*lift,.064+.27*d+step*forward*.5)
@@ -208,10 +244,13 @@ export class Field {
     v.addInPlace(j[i].subtract(p).scale(freq*freq*delta));v.scaleInPlace(1/(1+1.55*freq*delta));p.addInPlace(v.scale(delta));p.y=Math.max(.08,p.y)
    }
    for(let l of c.links){let p=c.j[l.a],b=c.j[l.b],u=b.subtract(p),len=u.length()||.01
-    const limit=l.a<9?.367:.46
+    const limit=l.a<9?.39:.46
     if(len>limit)b.subtractInPlace(u.scale((len-limit)/len))}
   }
-  this.skin(c,c.j);c.vx=dx/dt;c.vz=dz/dt
+  this.skin(c,c.j)
+  c.body.rotationQuaternion.multiplyInPlace(B.Quaternion.RotationYawPitchRoll(-.21*swing-.19*carry,0,.046*swing))
+  c.head.rotationQuaternion.multiplyInPlace(B.Quaternion.RotationYawPitchRoll(.075*swing,-q.pitch*.48+.09,0))
+  c.vx=dx/dt;c.vz=dz/dt
  }
  remove(id){let ch=this.characters.get(id);if(ch){this.clearRig(ch);this.characters.delete(id)}}
  ragdoll(e,team){
@@ -234,9 +273,9 @@ export class Field {
   const {ch,cos,sin}=r
   this.skin(ch,r.joints.map(({p})=>{let x=p.x-ch.root.position.x,z=p.z-ch.root.position.z;return V(x*cos-z*sin,p.y,x*sin+z*cos)}))}
   this.ragdolls=this.ragdolls.filter(r=>{if(r.age<15)return true;this.disposeRag(r);return false})}
- tracer(e){const actor=this.characters.get(e.id);if(actor)actor.kick=1;let a=V(...e.from),b=V(...e.to);let d=b.subtract(a).normalize();let line=B.MeshBuilder.CreateLines('tracer',{points:[a.add(d.scale(.6)),b]},this.scene);line.color=C('#e8ca77');line.alpha=.7;line.isPickable=false;this.effects.push({mesh:line,life:.067});let spark=this.ball('impact',b.x,b.y,b.z,.13,.13,.13,'straw',false);this.effects.push({mesh:spark,life:.12});}
+ tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62};let a=V(...e.from),b=V(...e.to);let d=b.subtract(a).normalize();let line=B.MeshBuilder.CreateLines('tracer',{points:[a.add(d.scale(.6)),b]},this.scene);line.color=C('#e8ca77');line.alpha=.7;line.isPickable=false;this.effects.push({mesh:line,life:.067});let spark=this.ball('impact',b.x,b.y,b.z,.13,.13,.13,'straw',false);this.effects.push({mesh:spark,life:.12});}
  stepEffects(dt){this.effects=this.effects.filter(e=>{e.life-=dt;if(e.life>0)return true;e.mesh.dispose();return false})}
- view(p,yaw,pitch,aim,dt){let height=p.crouch?1.15:1.72,dist=aim?2.65:4.35,side=aim?.62:.82;
+ view(p,yaw,pitch,aim,dt){let height=p.crouch?1.15:1.72,dist=aim?2.18:3.25,side=aim?.49:.72;
  let pivot=V(p.x,height,p.z),dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
  let target=pivot.subtract(dir.scale(dist)).add(right.scale(side)).add(V(0,aim?.06:.24,0));
  target.y=Math.max(.32,target.y);let v=target.subtract(pivot),length=v.length(),n=v.normalize(),max=length;for(let w of WALLS)max=Math.min(max,rayBox(pivot.x,pivot.y,pivot.z,n.x,n.y,n.z,w));const limit=Math.max(.28,max-.18);
