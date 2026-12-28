@@ -157,3 +157,13 @@ body.menu-mode #rotate{display:none}
 @media(orientation:portrait){#classpreview{height:32vh}#classmenu{justify-content:center}#classchoices button{min-height:125px}}
 
 #scope{z-index:0}#hud .topbar,#hud .bottomleft,#hud .bottomright,#hud #minimap,#hud .topright,#hud #toast,#hud #feed,#hud #hitmarker,#hud #damage{z-index:2}#hud #pausemenu,#hud #scoreboard{z-index:6}
+
+/* Period-styled ammunition plaque doubles as the item switch on phones. */
+#slot{pointer-events:auto;border:1px solid #9a9f8150;cursor:pointer;touch-action:manipulation;min-height:44px;z-index:4}
+#slot .weapon,#slot .ammoline,#slotlabel,#slot .hint{display:block}
+#slotlabel{font-size:9px;letter-spacing:.055em;color:#c3bc9e;white-space:nowrap;margin-top:2px}
+#throwcharge{display:block;height:4px;margin-top:4px;background:#c4b78b36}
+#throwcharge i{width:0%;height:100%;background:#d6ba7b;display:block}
+#coverstate{display:block;letter-spacing:.11em;font-size:9px;color:#c1cca4;margin-top:3px}
+.touch #slot .hint{display:none}.touch #slotlabel{font-size:8px}.touch #slot{padding:4px 8px}
+.touch #fire.throwing{background:#82754cb5}.touch #fire.throwing.active{background:#c6a96c;color:#201e17}

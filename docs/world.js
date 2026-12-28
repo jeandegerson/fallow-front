@@ -1,9 +1,9 @@
 import {faceGeometry,facePixels,shoulderSide} from './human-art.js?v=20';
 import {equipment} from './classes.js?v=18';
-import {avatarProfile} from './cover-pose.js?v=20';
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=20';
+import {avatarProfile} from './cover-pose.js?v=21';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=21';
 import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=17';
-import {blendPose,spring,twoBoneMid} from './presentation.js?v=20';
+import {blendPose,spring,twoBoneMid} from './presentation.js?v=21';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
 import {crouchGait} from './crouch-gait.js?v=14';
@@ -25,7 +25,7 @@ export class Field {
   let hemi=new B.HemisphericLight('cloud light',V(-.3,1,.1),this.scene);hemi.intensity=.74;hemi.diffuse=C('#b9c8e2');hemi.groundColor=C('#655f5c');
   let sun=new B.DirectionalLight('late autumn light',V(.5,-.9,.65),this.scene);sun.position=V(-35,65,-36);sun.intensity=.34;sun.diffuse=C('#dbd0bf');
   this.shadow=new B.ShadowGenerator(matchMedia('(pointer:coarse)').matches?512:1024,sun);this.shadow.useBlurExponentialShadowMap=!mobile;this.shadow.blurKernel=8;this.shadow.bias=mobile?.006:.0025;this.shadow.normalBias=mobile?.10:.05;sun.shadowMinZ=1;sun.shadowMaxZ=150;sun.autoCalcShadowZBounds=false;
-  this.m={};this.characters=new Map;this.ragdolls=[];this.effects=[];this.ready=false;this.makeMaterials();this.makeMoodMaterials();this.build();this.makeImpactBatch();
+  this.m={};this.characters=new Map;this.ragdolls=[];this.effects=[];this.throwables=new Map();this.ready=false;this.makeMaterials();this.makeMoodMaterials();this.build();this.makeImpactBatch();
   // TCW's painted sky, adapted to cool wet autumn daylight.
   const sky=B.MeshBuilder.CreateSphere('blue-grey cloud banks',{diameter:330,segments:32,sideOrientation:B.Mesh.BACKSIDE},this.scene);
   sky.infiniteDistance=true;sky.applyFog=false;sky.isPickable=false;
@@ -480,7 +480,10 @@ export class Field {
    const disk=B.MeshBuilder.CreateDisc('contact',{radius:.38,tessellation:10,sideOrientation:B.Mesh.DOUBLESIDE},this.scene)
    disk.parent=root;disk.position.y=.049;disk.rotation.x=Math.PI/2;disk.scaling.y=1.36;disk.material=this.m.contact;disk.isPickable=false
   }
-  const ch={root,body,head,gun,boots,hands,garments,links,team,w,front,grip,phase:0,pace:0,duck:0,kick:0,weight:0,load:0}
+  const grenade=node(root,0,0,0);
+  const shell=this.ball('held game grenade',0,0,0,.085,.12,.085,'helm0',false);shell.parent=grenade;
+  const cap=box(grenade,0,.064,0,.040,.025,.043,'metal');grenade.setEnabled(false);
+  const ch={root,body,head,gun,grenade,boots,hands,garments,links,team,w,front,grip,phase:0,pace:0,duck:0,kick:0,weight:0,load:0}
   this.characters.set(id,ch);return ch
  }
  skin(ch,j){
@@ -642,6 +645,7 @@ export class Field {
   j[0]=spine.add(rotate(V(.055*brace,.615-.044*brace+.009*breath,.005+.025*brace),upperQ));
   // Preserve the continuous FF uniforms and two-handed carried prop.
   const armAngles=gait.arms.map((v,i)=>v+(low.arms[i]-v)*lowBlend);
+  const grenadeSlot=q.slot==='grenade';c.throwPose=blendPose(c.throwPose||0,Number(grenadeSlot),dt,15,13);c.throwMotion=Math.max(0,(c.throwMotion||0)-dt);const charge=clamp(q.throwCharge||0,0,1),throwArc=c.throwMotion>0?Math.sin(Math.PI*.5*clamp(c.throwMotion/.53,0,1)):0;
   const gun=c.gun,armSwing=(armAngles[1]-armAngles[0])*.5;
   const carryLag=springTo('lowCarry',lowRun*armSwing,19,.76);
   const propPos=spine.add(rotate(V(.19*(1-.65*Math.abs(sideLean))+.10*carry+.024*armSwing*carry,.457-.28*carry-.19*loading.lower+.009*breath-.04*brake,.12-.075*carry+.045*carryLag*carry),upperQ));
@@ -672,6 +676,10 @@ export class Field {
     const pocket=spine.add(rotate(V(-.19,.035,.10+.08*loading.inspect),upperQ));
     j[b+2]=B.Vector3.Lerp(j[b+2],pocket,loading.free);
    }
+   if(c.throwPose>.001){
+    const target=i?spine.add(rotate(V(.25+.12*charge,.22+.30*charge+.06*throwArc,.19-.29*charge+.36*throwArc),upperQ)):spine.add(rotate(V(-.23,.13+.05*charge,.12),upperQ));
+    j[b+2]=B.Vector3.Lerp(j[b+2],target,c.throwPose);
+   }
    const reach=j[b+2].subtract(j[b]),reachLen=reach.length();if(reachLen>.602)j[b+2]=j[b].add(reach.scale(.602/reachLen));
 
    const hint=spine.add(rotate(V(sign*(.25+.055*brace),.14+.075*c.weight,i?-.075:.16),upperQ.multiply(legQ(armAngles[i]*.22*carry))));
@@ -680,6 +688,8 @@ export class Field {
   if(!c.j){c.j=j.map(v=>v.clone());c.vel=j.map(()=>V(0,0,0))}
   for(let i=0;i<15;i++){c.vel[i].copyFrom(j[i].subtract(c.j[i]).scale(1/dt));c.j[i].copyFrom(j[i])}
   this.skin(c,c.j);c.body.rotationQuaternion=upperQ;
+  gun.setEnabled(!grenadeSlot);c.grenade.setEnabled(grenadeSlot&&(q.grenadeCount??0)>0&&c.throwMotion<=0);c.grenade.position.copyFrom(j[8]);c.grenade.rotationQuaternion=c.hands[1].rotationQuaternion;
+
   c.head.rotationQuaternion=upperQ.multiply(B.Quaternion.RotationYawPitchRoll(-.08*localHitX*flinch,-q.pitch*.38-bodyPitch*(.20+.73*lowRun+.67*cover)+.11*recoil+.065*brace+.08*brake+.18*loading.inspect,-.12*localHitX*flinch+.36*sideLean));
   for(let i=0;i<2;i++)c.boots[i].rotationQuaternion=feet[i];
   c.vx=dx/dt;c.vz=dz/dt;
@@ -694,7 +704,7 @@ export class Field {
   // Use the existing virtual event endpoint when it actually coincides with this figure.
   const end=e.point?V(...e.point):this.lastVisualShot?.get(e.by);
   if(end&&Math.hypot(end.x-target.x,end.z-target.z)<.7&&end.y>=.0&&end.y<2.1+(target.y||0))point.copyFrom(end);
-  point.x-=dx/dist*.09;point.z-=dz/dist*.09;this.impactParticles.burst(e.region==='helmet'?'dust':'blood',point,dx,dz,e.region==='helmet'?6:(this.mobile?10:14));
+  point.x-=dx/dist*.09;point.z-=dz/dist*.09;this.impactParticles.burst(e.region==='helmet'||e.region==='blast'?'dust':'blood',point,dx,dz,e.region==='helmet'?6:(this.mobile?10:14));
  }
  makeImpactBatch(){
   const cap=this.mobile?85:140;this.impactParticles=new ImpactParticles(cap);this.lastVisualShot=new Map();
@@ -724,11 +734,17 @@ export class Field {
  remove(id){this.lastVisualShot?.delete(id);let ch=this.characters.get(id);if(ch){this.clearRig(ch);this.characters.delete(id)}}
  ragdoll(e,team){
   const ch=this.characters.get(e.id);if(!ch?.j)return
-  this.characters.delete(e.id);ch.gun.setEnabled(false)
+  this.characters.delete(e.id);ch.gun.setEnabled(false);ch.grenade.setEnabled(false)
   const a=ch.root.rotation.y,cos=Math.cos(a),sin=Math.sin(a)
   const joints=ch.j.map((v,i)=>{let p=V(e.x+v.x*cos+v.z*sin,v.y+(e.y||0),e.z-v.x*sin+v.z*cos),u=ch.vel[i]
-   return {p,old:p.subtract(V(ch.vx+u.x*cos+u.z*sin+e.dx*(i===0?3.5:i<3?3.1:1.2),u.y+.32,ch.vz-u.x*sin+u.z*cos+e.dz*(i===0?3.5:i<3?3.1:1.2)).scale(1/60))}})
-  const links=[[0,1],[1,2],[1,3],[1,6],[3,6],[2,9],[2,12],[9,12],[3,9],[6,12],[3,2],[6,2],[0,3],[0,6],...ch.links.map(l=>[l.a,l.b])].map(([a,b])=>({a,b,length:B.Vector3.Distance(joints[a].p,joints[b].p)}))
+   return {p,old:p.subtract(V(ch.vx+u.x*cos+u.z*sin+e.dx*(e.blast?5:i===0?3.5:i<3?3.1:1.2),u.y+(e.blast?3.8:.32),ch.vz-u.x*sin+u.z*cos+e.dz*(e.blast?5:i===0?3.5:i<3?3.1:1.2)).scale(1/60))}})
+  let links=[[0,1],[1,2],[1,3],[1,6],[3,6],[2,9],[2,12],[9,12],[3,9],[6,12],[3,2],[6,2],[0,3],[0,6],...ch.links.map(l=>[l.a,l.b])].map(([a,b])=>({a,b,length:B.Vector3.Distance(joints[a].p,joints[b].p)}))
+  if(e.fragment){
+   // Cosmetic detached clothed limb meshes, with no anatomical or gore geometry.
+   const detached=e.dx<0?[3,4,5]:[6,7,8],set=new Set(detached);
+   links=links.filter(l=>set.has(l.a)===set.has(l.b));
+   for(const i of detached){const j=joints[i];j.old.x-=.055*(e.dx<0?-1:1);j.old.y-=.045;}
+  }
   ch.root.position.y=0;this.ragdolls.push({joints,links,ch,near:WALLS.filter(o=>Math.abs(o.x-e.x)<o.w/2+7&&Math.abs(o.z-e.z)<o.d/2+7),age:0,cos,sin,acc:0,landed:false})
   while(this.ragdolls.length>(this.mobile?4:7))this.disposeRag(this.ragdolls.shift())
  }
@@ -778,13 +794,30 @@ export class Field {
   const flash=this.ball('muzzle',muzzle.x,muzzle.y,muzzle.z,.103,.092,.133,'flash',false)
   this.effects.push({mesh:flash,life:.065});a=muzzle
  }let d=b.subtract(a).normalize();let line=B.MeshBuilder.CreateLines('tracer',{points:[a,b]},this.scene);line.color=C('#e8ca77');line.alpha=.38;line.isPickable=false;this.effects.push({mesh:line,life:.067});if(b.y<.12||WALLS.some(o=>Math.abs(b.x-o.x)<o.w/2+.08&&Math.abs(b.z-o.z)<o.d/2+.08&&b.y<o.h+.08))this.impactParticles.burst('dust',b,-d.x,-d.z,this.mobile?4:7);}
- stepEffects(dt){this.updateImpactBatch(dt);this.effects=this.effects.filter(e=>{e.life-=dt;if(e.life>0)return true;e.mesh.dispose();return false})}
+ throwGesture(e){const actor=this.characters.get(e.id);if(actor)actor.throwMotion=.53;}
+ syncThrowables(items){
+  if(!this.throwables)return;const seen=new Set();
+  for(const g of items){seen.add(g.id);let obj=this.throwables.get(g.id);
+   if(!obj){const mesh=this.ball('thrown game item',g.x,g.y,g.z,.12,.15,.12,'helm0',false);obj={mesh,target:V(g.x,g.y,g.z),settled:g.settled};this.throwables.set(g.id,obj);}
+   obj.target.set(g.x,g.y,g.z);obj.settled=g.settled;
+  }
+  for(const [id,obj] of this.throwables)if(!seen.has(id)){obj.mesh.dispose();this.throwables.delete(id);}
+ }
+ stepThrowables(dt){for(const obj of this.throwables.values()){obj.mesh.position.copyFrom(B.Vector3.Lerp(obj.mesh.position,obj.target,1-Math.exp(-dt*25)));if(!obj.settled){obj.mesh.rotation.z+=dt*12;obj.mesh.rotation.x+=dt*8;}}}
+ blast(e){
+  if(!this.m.flash){const m=this.mat('flash','#ffd597');m.emissiveColor=C('#ffcd80');m.disableLighting=true}
+  if(!this.m.blastSmoke){const m=this.mat('blastSmoke','#514c44');m.alpha=.45;m.specularColor=C('#000000');}
+  const a=this.ball('virtual blast flash',e.x,e.y+.26,e.z,.95,.67,.95,'flash',false);this.effects.push({mesh:a,life:.11,kind:'burst'});
+  const smokeBudget=Math.max(0,(this.mobile?20:36)-this.effects.filter(f=>f.kind==='smoke').length);for(let i=0;i<Math.min(smokeBudget,this.mobile?4:6);i++){const angle=i*2.399,g=this.ball('blast dust cloud',e.x+Math.cos(angle)*.19,e.y+.28,e.z+Math.sin(angle)*.19,.45,.38,.45,'blastSmoke',false);this.effects.push({mesh:g,life:.8+i*.06,kind:'smoke',dx:Math.cos(angle),dz:Math.sin(angle)});}
+  this.impactParticles.burst('dust',V(e.x,e.y+.11,e.z),0,0,this.mobile?16:24);
+ }
+ stepEffects(dt){this.updateImpactBatch(dt);this.effects=this.effects.filter(e=>{e.life-=dt;if(e.life>0){if(e.kind==='smoke'){e.mesh.position.x+=e.dx*dt*.65;e.mesh.position.z+=e.dz*dt*.65;e.mesh.position.y+=dt*.74;e.mesh.scaling.addInPlace(V(dt*.9,dt*.75,dt*.9));}else if(e.kind==='burst')e.mesh.scaling.scaleInPlace(1+dt*7);return true;}e.mesh.dispose();return false})}
  view(p,yaw,pitch,aim,dt){this.zoom=(this.zoom||0)+(Number(aim)-(this.zoom||0))*(1-Math.exp(-dt*15))
  this.eye=(this.eye??1.68)+((p.crouch?1.19-.10*clamp(p.coverDepth||0,0,1)+.49*clamp(p.coverRise||0,0,1)+.09*clamp((Math.hypot(p.vx||0,p.vz||0)-2.05)/(CROUCH_RUN_SPEED-2.05),0,1):1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
  this.recoil=(this.recoil||0)*Math.exp(-dt*10);pitch+=this.recoil
  this.jumpEye=(this.jumpEye||0)+((p.y||0)-(this.jumpEye||0))*(1-Math.exp(-dt*23));
  let height=this.eye+this.jumpEye,dist=3.82-1.64*this.zoom,side=shoulderSide(.74-.25*this.zoom,clamp(p.coverLean||0,-1,1));
- const scoped=equipment(p).scope&&aim&&p.alive;this.scopeTime=(this.scopeTime||0)+dt;const sway=scoped?(.0015+.001*Math.min(2,Math.hypot(p.vx||0,p.vz||0)))*(p.crouch?.64:1):0;this.swayYaw=Math.sin(this.scopeTime*1.7)*sway;this.swayPitch=Math.cos(this.scopeTime*1.3)*sway;
+ const scoped=p.slot!=='grenade'&&equipment(p).scope&&aim&&p.alive;this.scopeTime=(this.scopeTime||0)+dt;const sway=scoped?(.0015+.001*Math.min(2,Math.hypot(p.vx||0,p.vz||0)))*(p.crouch?.64:1):0;this.swayYaw=Math.sin(this.scopeTime*1.7)*sway;this.swayPitch=Math.cos(this.scopeTime*1.3)*sway;
  const ap=avatarProfile({...p,yaw});let pivot=V(p.x+ap.headX,height,p.z+ap.headZ),dir=V(Math.sin(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch),Math.sin(pitch+this.swayPitch),Math.cos(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
  let target=pivot.subtract(dir.scale(dist)).add(right.scale(side)).add(V(0,.21-.15*this.zoom,0));
  target.y=Math.max(.32,target.y);let v=target.subtract(pivot),length=v.length(),n=v.normalize(),max=length;for(let w of WALLS)max=Math.min(max,rayBox(pivot.x,pivot.y,pivot.z,n.x,n.y,n.z,w));const limit=Math.max(.28,max-.18);
@@ -793,9 +826,9 @@ export class Field {
  this.camera.position.copyFrom(target);this.camera.setTarget(target.add(dir.scale(30)));this.scopeZoom=(this.scopeZoom||0)+(Number(scoped)-(this.scopeZoom||0))*(1-Math.exp(-dt*17));
  if(this.scopeZoom>.001){this.camera.position.copyFrom(B.Vector3.Lerp(this.camera.position,V(p.x+ap.headX,ap.eyeHeight,p.z+ap.headZ),this.scopeZoom));this.camera.setTarget(this.camera.position.add(dir.scale(30)));}
  this.camera.fov+=( (.83-.23*this.zoom-.37*this.scopeZoom)-this.camera.fov)*Math.min(1,dt*28);return {pivot,dir,camera:target}}
- aim(p,yaw,pitch){if(equipment(p).scope&&p.aim){yaw+=this.swayYaw||0;pitch+=this.swayPitch||0}let dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));let c=this.camera.position;let t=42;
+ aim(p,yaw,pitch){if(p.slot!=='grenade'&&equipment(p).scope&&p.aim){yaw+=this.swayYaw||0;pitch+=this.swayPitch||0}let dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));let c=this.camera.position;let t=42;
  for(let w of WALLS){let d=rayBox(c.x,c.y,c.z,dir.x,dir.y,dir.z,w);if(d>0.05)t=Math.min(t,d)}
  if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),ap=avatarProfile({...p,yaw}),origin=V(p.x+ap.actionX,ap.actionHeight,p.z+ap.actionZ),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}
  menu(t){let a=.55+t*.014;let target=V(0,1,-1);this.camera.position.set(Math.sin(a)*38,10.5,Math.cos(a)*-41);this.camera.setTarget(target);this.camera.fov=.84}
- reset(){this.jumpEye=0;this.scopeZoom=0;for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];this.impactParticles.clear();this.impactMesh.setEnabled(false);this.lastVisualShot.clear();}
+ reset(){for(const obj of this.throwables.values())obj.mesh.dispose();this.throwables.clear();this.jumpEye=0;this.scopeZoom=0;for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];this.impactParticles.clear();this.impactMesh.setEnabled(false);this.lastVisualShot.clear();}
 }

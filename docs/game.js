@@ -1,15 +1,15 @@
 import {CLASSES,equipment,classId} from './classes.js?v=18';
-import {Field} from './world.js?v=20';
-import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=20';
-import {opponentInView} from './presentation.js?v=20';
-import {FieldSound} from './ambience.js?v=20';
+import {Field} from './world.js?v=21';
+import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=21';
+import {opponentInView} from './presentation.js?v=21';
+import {FieldSound} from './ambience.js?v=21';
 import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=17';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=20';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=21';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
 let field=null, mode='menu',socket=null,local=null,selfId=null,state=null,players=new Map(),viewPlayer=null,paused=false,scoreOpen=false,yaw=0,pitch=-.12,fire=false,aim=false,crouch=false,sprint=false,reload=false,moveX=0,moveZ=0,frame=0,lastSent=0,simAccum=0,lastUpdate=0,wasAlive=false,roomCode='',toastTimer,dragLook=null,connected=false;
-let awareness=false,awarenessAt=0;let correctionX=0,correctionZ=0,prevX=0,prevZ=0,prevY=0,jumpSeq=0,fireSeq=0;let sound=null,ambience=null, lastCombat=0, bootTime=performance.now()/1000, menuName='Rifleman', lastPointerLock=0;
+let awareness=false,awarenessAt=0;let correctionX=0,correctionZ=0,prevX=0,prevZ=0,prevY=0,jumpSeq=0,fireSeq=0,throwSeq=0,slot='rifle',throwHeldAt=0,switchPending=false;let sound=null,ambience=null, lastCombat=0, bootTime=performance.now()/1000, menuName='Rifleman', lastPointerLock=0;
 $('room').value=(query.get('room')||'').replace(/[^a-zA-Z0-9]/g,'').slice(0,8).toUpperCase();
 try{$('callsign').value=localStorage.getItem('fallow-callsign')||''}catch{}
 const status=(s,error=false)=>{$('status').textContent=s;$('status').classList.toggle('error',error)};
@@ -29,9 +29,9 @@ function impactSound(volume=.07){
 }
 function clickSound(){if(!sound||sound.state!=='running')return;let o=sound.createOscillator(),g=sound.createGain();o.type='triangle';o.frequency.setValueAtTime(170,sound.currentTime);o.frequency.exponentialRampToValueAtTime(65,sound.currentTime+.05);g.gain.setValueAtTime(.05,sound.currentTime);g.gain.exponentialRampToValueAtTime(.001,sound.currentTime+.07);o.connect(g);g.connect(sound.destination);o.start();o.stop(sound.currentTime+.08)}
 function saveName(){menuName=roomName();try{localStorage.setItem('fallow-callsign',menuName)}catch{}}
-function resetInput(){touchStick=false;touchPointer=null;pendingTouchPointer=null;awareness=false;awarenessAt=0;keys.clear();stick=lookId=fireId=null;dragLook=null;pace=targetPace=0;tapUntil=0;stickX=stickZ=lookX=lookY=0;fire=false;aim=false;crouch=false;moveX=moveZ=0;sprint=false;reload=false;document.querySelectorAll('.touchbuttons button').forEach(b=>b.classList.remove('active'))}
+function resetInput(){throwHeldAt=0;touchStick=false;touchPointer=null;pendingTouchPointer=null;awareness=false;awarenessAt=0;keys.clear();stick=lookId=fireId=null;dragLook=null;pace=targetPace=0;tapUntil=0;stickX=stickZ=lookX=lookY=0;fire=false;aim=false;crouch=false;moveX=moveZ=0;sprint=false;reload=false;document.querySelectorAll('.touchbuttons button').forEach(b=>b.classList.remove('active'))}
 function pointer(){if(touch||document.pointerLockElement===canvas)return;try{let q=canvas.requestPointerLock?.();q?.catch?.(()=>{})}catch{}}
-function enter(kind,id,code,snap){jumpSeq=0;fireSeq=0;mode=kind;document.body.classList.remove('menu-mode');selfId=id;roomCode=code;connected=kind==='online';state=null;players.clear();field.reset();paused=false;scoreOpen=false;wasAlive=false;viewPlayer=null;pitch=-.12;resetInput();crouch=false;
+function enter(kind,id,code,snap){jumpSeq=0;fireSeq=0;throwSeq=0;slot='rifle';throwHeldAt=0;switchPending=false;mode=kind;document.body.classList.remove('menu-mode');selfId=id;roomCode=code;connected=kind==='online';state=null;players.clear();field.reset();paused=false;scoreOpen=false;wasAlive=false;viewPlayer=null;pitch=-.12;resetInput();crouch=false;
  $('lobby').hidden=true;$('classmenu').hidden=true;disposeClassPreview();$('hud').hidden=false;$('scoreboard').hidden=true;$('pausemenu').hidden=true;$('invite').hidden=kind!=='online';$('roomtag').textContent=kind==='online'?'ROOM '+code:'PRACTICE';$('copy').hidden=kind!=='online';$('feed').replaceChildren();$('announcement').hidden=true;audioStart();ambience?.start();applyState(snap,true);previousFrame=performance.now();nextFrame=0;field.engine.runRenderLoop(loop);if(!touch){toast('Click the battlefield to capture the mouse. ESC to pause.')}else toast('Drag farther on the left to jog or run. Swipe on the right to look.');}
 function ensureField(){if(field)return true;try{field=new Field(canvas);return true}catch(e){console.error(e);status(e.message+' Try a WebGL-capable browser.',true);return false}}
 function practice(){saveName();audioStart();if(socket){socket.onclose=null;socket.close();socket=null}$('join').disabled=$('create').disabled=false;if(!ensureField())return;local=new Match('PRACTICE');let p=local.add('you',menuName,false,selectedTeam,selectedClass);const bots=['Miller','Rowan','Hale','Bauer','Voss','Keller','Falk'];for(let i=0;i<bots.length;i++)local.add('bot'+i,bots[i],true,i<3?selectedTeam:1-selectedTeam);enter('practice','you','PRACTICE',local.snapshot())}
@@ -46,7 +46,7 @@ function join(code){saveName();audioStart();code=String(code||'').toUpperCase().
 function returnMenu(message='Ready — choose practice or a private room.',error=false){if(socket){socket.onclose=null;socket.close();socket=null}mode='menu';document.body.classList.add('menu-mode');field?.engine.stopRenderLoop(loop);ambience?.stop();connected=false;local=null;selfId=null;paused=false;state=null;players.clear();viewPlayer=null;field?.reset();$('scope').hidden=true;$('classmenu').hidden=true;disposeClassPreview();resetInput();if(document.pointerLockElement)document.exitPointerLock();$('hud').hidden=true;$('lobby').hidden=false;$('join').disabled=$('create').disabled=false;status(message,error);$('room').value=roomCode!=='PRACTICE'?roomCode:$('room').value}
 function formatTime(t){t=Math.max(0,Math.ceil(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
 function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state=s;lastUpdate=performance.now();let incoming=new Map(s.players.map(p=>[p.id,p]));let p=incoming.get(selfId);if(!p)return;
- if(first||p.alive&&!wasAlive||!viewPlayer){correctionX=correctionZ=simAccum=0;prevX=p.x;prevZ=p.z;prevY=p.y||0;yaw=p.yaw;pitch=-.12;viewPlayer={...p,input:{}};crouch=false}
+ if(first||p.alive&&!wasAlive||!viewPlayer){correctionX=correctionZ=simAccum=0;prevX=p.x;prevZ=p.z;prevY=p.y||0;yaw=p.yaw;pitch=-.12;viewPlayer={...p,input:{}};crouch=false;slot='rifle';throwHeldAt=0;switchPending=false;fire=false;tapUntil=0}
  else {
  const {x,z,input,vx,vz,y,vy,jumpToken}=viewPlayer, snap=Math.hypot(p.x-x,p.z-z)>3;
  if(mode==='online'){
@@ -56,13 +56,15 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state
  }
  for(let id of players.keys())if(!incoming.has(id))field.remove(id);
  for(let e of s.events||[]){if(e.type==='shot'){field.tracer(e);if(e.id===selfId){const w=equipment(incoming.get(e.id));if(!ambience?.recording('shot',.95,0,0,w.kind==='compact'?1.25:w.kind==='bolt'?.92:1))soundShot(.36);lastCombat=performance.now();field.recoil=.021;if(!touch)canvas.style.cursor='none'}else{let d=Math.hypot(e.from[0]-viewPlayer.x,e.from[2]-viewPlayer.z);if(d<55){const pan=(Math.cos(yaw)*(e.from[0]-viewPlayer.x)-Math.sin(yaw)*(e.from[2]-viewPlayer.z))/16,vol=.65*Math.pow(1-d/55,1.7);const w=equipment(incoming.get(e.id));if(!ambience?.recording('shot',vol,pan,0,w.kind==='compact'?1.25:w.kind==='bolt'?.92:1))soundShot(vol*.55)}}}
+ else if(e.type==='throw'){field.throwGesture(e);if(e.id===selfId)ambience?.cue('gear',.32,0,1.1)}
+ else if(e.type==='blast'){field.blast(e);const d=Math.hypot(e.x-viewPlayer.x,e.z-viewPlayer.z);if(d<58){const vol=Math.max(.05,1-d/58);if(!ambience?.recording('shot',vol*.8,0,0,.64))soundShot(vol*.28);ambience?.cue('thump',vol*.8,0,.66);if(d<14)field.recoil=.045*(1-d/14);}}
  else if(e.type==='hit'){const victim=incoming.get(e.id)||players.get(e.id);field.hit(e,incoming.get(e.by)||players.get(e.by),victim);if(victim){const d=Math.hypot(victim.x-viewPlayer.x,victim.z-viewPlayer.z);if(!ambience?.cue('thump',.31*Math.max(0,1-d/24),0,.84))impactSound(.15*Math.max(0,1-d/24))}if(e.by===selfId){$('hitmarker').dataset.region=e.region||'chest';$('hitmarker').style.opacity=1;setTimeout(()=>$('hitmarker').style.opacity=0,100);clickSound()}if(e.id===selfId){$('damage').style.opacity=.65;setTimeout(()=>$('damage').style.opacity=0,160)}}
  else if(e.type==='down'){let target=incoming.get(e.id)||players.get(e.id),killer=incoming.get(e.by)||players.get(e.by);field.ragdoll(e,target?.team||0);feed(killer?.name||'Soldier',target?.name||'Soldier');}
  else if(e.type==='reload'){/* recorded Foley is synchronized by the actor animation */}
  else if(e.type==='reset'){field.reset();$('feed').replaceChildren();wasAlive=false}
  }
- wasAlive=p.alive;players=incoming;
- $('score0').textContent=s.score[0];$('score1').textContent=s.score[1];$('clock').textContent=formatTime(s.round);$('teamname').textContent=p.team?'EMBER':'ABLE';$('playername').textContent=p.name.toUpperCase()+' · '+classId(p.classId).toUpperCase();$('weaponname').textContent=equipment(p).name.toUpperCase();$('health').textContent=p.hp;$('healthfill').style.width=p.hp+'%';$('ammo').textContent=String(p.ammo).padStart(2,'0');$('reserve').textContent=p.reserve;$('hint').textContent=p.reloadUntil?'RELOADING…':p.ammo===0?'OUT OF AMMO · R RELOAD':crouch?'CROUCHED · C STAND':'R RELOAD · C CROUCH';
+ if(switchPending&&(p.throwConsumed||0)>=throwSeq){slot='rifle';switchPending=false;}wasAlive=p.alive;players=incoming;field.syncThrowables(s.grenades||[]);
+ $('score0').textContent=s.score[0];$('score1').textContent=s.score[1];$('clock').textContent=formatTime(s.round);$('teamname').textContent=p.team?'EMBER':'ABLE';$('playername').textContent=p.name.toUpperCase()+' · '+classId(p.classId).toUpperCase();updateSlotHUD(p);$('health').textContent=p.hp;$('healthfill').style.width=p.hp+'%';$('hint').textContent=p.reloadUntil?'RELOADING…':p.ammo===0?'OUT OF AMMO · R RELOAD':crouch?'CROUCHED · C STAND':'R RELOAD · C CROUCH';
  if(s.over){$('announcement').hidden=false;$('announceTitle').textContent=s.score[0]===s.score[1]?'DRAW':(s.score[p.team]>s.score[1-p.team]?'VICTORY':'DEFEAT');$('announceSub').textContent='Next round in a moment.'}else if(!p.alive){$('announcement').hidden=false;$('announceTitle').textContent='DOWN';$('announceSub').textContent='Reinforcements in '+Math.max(1,Math.ceil(p.respawnAt-s.clock))+'s'}else $('announcement').hidden=true;
  if(scoreOpen)drawScores();drawMap(p);
 }
@@ -73,17 +75,36 @@ function toggleScores(on){if(mode==='menu')return;if(on)clearStick();scoreOpen=o
 function pauseGame(){ambience?.weather(viewPlayer,true);if(mode==='menu')return;paused=true;resetInput();$('pausemenu').hidden=false;$('pausedesc').textContent=mode==='online'?'The room continues while you are paused.':'Practice is paused.';if(document.pointerLockElement)document.exitPointerLock()}
 function resume(){paused=false;$('pausemenu').hidden=true;audioStart();pointer()}
 let tapUntil=0,stickX=0,stickZ=0,lookX=0,lookY=0;function aimDelta(dx,dy){if(paused||mode==='menu')return;let sense=aim?.0018:.0027;if(touch)sense=aim?.0035:.005; if(touch){lookX+=dx*sense;lookY+=dy*sense;return}yaw+=dx*sense;yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));pitch=clamp(pitch-dy*sense,-.76,.72)}
+function updateSlotHUD(p){
+ if(!p)return;
+ const grenade=slot==='grenade',count=p.grenadeCount??0;
+ $('weaponname').textContent=grenade?'GRENADE':equipment(p).name.toUpperCase();
+ $('ammo').textContent=grenade?String(count):String(p.ammo).padStart(2,'0');$('reservewrap').hidden=grenade;$('reserve').textContent=p.reserve;
+ $('slotlabel').textContent=grenade?'SWITCH · RIFLE':'SWITCH · GRENADE ×'+count;
+ $('throwcharge').hidden=!grenade;$('fire').textContent=grenade?'THROW':'FIRE';$('fire').classList.toggle('throwing',grenade);
+}
+function switchSlot(){if(mode==='menu'||paused||!viewPlayer?.alive||fire)return;if(slot==='grenade'&&throwSeq>(viewPlayer.throwConsumed||0)){switchPending=true;return;}slot=slot==='rifle'?'grenade':'rifle';throwHeldAt=0;tapUntil=0;reload=false;if(slot==='grenade'){aim=false;$('aim').classList.remove('active');toast('Hold Throw, then release. Tap item panel to switch.')}updateSlotHUD(viewPlayer);}
+function startTrigger(){
+ fire=true;
+ if(slot==='grenade'){throwHeldAt=performance.now();tapUntil=0;}
+ else{fireSeq++;tapUntil=performance.now()+(equipment(viewPlayer).kind==='compact'?85:260);}
+}
+function endTrigger(commit=true){
+ if(slot==='grenade'){if(fire&&throwHeldAt&&commit&&!paused&&viewPlayer?.alive)throwSeq++;throwHeldAt=0;tapUntil=0;}
+ else if(equipment(viewPlayer).kind==='compact')tapUntil=Math.min(tapUntil,performance.now()+40);
+ fire=false;
+}
 function currentInput(p){let x=stickX+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=stickZ+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
- const trigger=!paused&&(fire||performance.now()<tapUntil)
+ const trigger=!paused&&slot==='rifle'&&(fire||performance.now()<tapUntil)
  if(trigger)sprint=false;
  const analog=touch&&!sprint&&Math.hypot(stickX,stickZ)>.0001&&!aim
  const speed=crouch?crouchAnalogSpeed(pace,CROUCH_RUN_SPEED):analogSpeed(pace,SPRINT_SPEED);
  const base=crouch?2.05:4.1,max=crouch?CROUCH_RUN_SPEED:SPRINT_SPEED;
  const autoRun=analog&&speed>base+.01&&z>0&&!trigger;
  if(analog){const ratio=Math.min(1,speed/(autoRun?max:base));x*=ratio;z*=ratio}
- let a=trigger||aim?field.aim(p,yaw,pitch):{yaw,pitch}; // camera-center aim; the server owns all damage and wall tests.
+ let a=slot==='rifle'&&(trigger||aim)?field.aim(p,yaw,pitch):{yaw,pitch}; // camera-center aim; the server owns all damage and wall tests.
  // Align shooting to the shoulder camera. Movement is still directed by the camera heading.
- return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&!trigger&&(autoRun||sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim,fire:trigger,fireToken:fireSeq,reload:!paused&&reload,jump:paused?0:jumpSeq}}
+ return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&!trigger&&!fire&&(autoRun||sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim,slot,throwing:!paused&&slot==='grenade'&&fire,throwToken:throwSeq,fire:trigger,fireToken:fireSeq,reload:!paused&&slot==='rifle'&&reload,jump:paused?0:jumpSeq}}
 let previousFrame=0,nextFrame=0,slowFrames=0,qualityAt=0
 function loop(){
  const now=performance.now()
@@ -112,24 +133,24 @@ function loop(){
 
  if(p.alive){let input=currentInput(p);if(input.fire&&p.ammo&&!p.reloadUntil){const rig=field.characters.get(selfId);if(rig)rig.ready=Math.max(rig.ready||0,.4)}if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;prevY=actor.y||0;local.tick(1/30);simAccum-=1/30}
  const actor=local.players.get(selfId),alpha=simAccum*30;
- p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;p.vx=actor.vx;p.vz=actor.vz;p.y=prevY+((actor.y||0)-prevY)*alpha;p.vy=actor.vy;p.jumpToken=actor.jumpToken;p.coverDepth=actor.coverDepth;p.coverRise=actor.coverRise;p.coverLean=actor.coverLean;p.coverLeanActive=actor.coverLeanActive;p.coverId=actor.coverId;p.coverNX=actor.coverNX;p.coverNZ=actor.coverNZ;
+ p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;p.vx=actor.vx;p.vz=actor.vz;p.y=prevY+((actor.y||0)-prevY)*alpha;p.vy=actor.vy;p.jumpToken=actor.jumpToken;p.coverDepth=actor.coverDepth;p.coverRise=actor.coverRise;p.coverLean=actor.coverLean;p.coverLeanActive=actor.coverLeanActive;p.coverNearby=actor.coverNearby;p.coverId=actor.coverId;p.coverNX=actor.coverNX;p.coverNZ=actor.coverNZ;
 if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&(actor.reloadUntil||actor.ammo===equipment(actor).capacity||actor.reserve===0))reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)
  const error=Math.hypot(correctionX,correctionZ),slack=Math.hypot(p.vx||0,p.vz||0)>.12?.38:.025
  if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;
- if(!blocked(p.x+correctionX*k,p.z))p.x+=correctionX*k;if(!blocked(p.x,p.z+correctionZ*k))p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.fire!==loop.trigger||input.fireToken!==loop.fireToken||input.jump!==loop.jump)&&socket?.readyState===WebSocket.OPEN){loop.trigger=input.fire;loop.fireToken=input.fireToken;loop.jump=input.jump;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
- field.view(viewPlayer,yaw,pitch,aim,dt); }else{field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
+ if(!blocked(p.x+correctionX*k,p.z))p.x+=correctionX*k;if(!blocked(p.x,p.z+correctionZ*k))p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.fire!==loop.trigger||input.fireToken!==loop.fireToken||input.jump!==loop.jump||input.throwToken!==loop.throwToken||input.slot!==loop.slot||input.throwing!==loop.throwing)&&socket?.readyState===WebSocket.OPEN){loop.trigger=input.fire;loop.fireToken=input.fireToken;loop.jump=input.jump;loop.throwToken=input.throwToken;loop.slot=input.slot;loop.throwing=input.throwing;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
+ field.view({...viewPlayer,slot},yaw,pitch,aim,dt); }else{field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
  // A local animation cue, evaluated at 10 Hz to avoid additional per-frame work.
  // It neither moves the camera nor changes the actual aim/fire inputs.
  if(!p.alive||paused){awareness=false;awarenessAt=0}
  else if(now>=awarenessAt){awareness=opponentInView(p,field.camera.position,yaw,pitch,players.values(),WALLS,awareness);awarenessAt=now+100}
  const visualClock=mode==='practice'?local.clock:(state?.clock||0)+Math.min(.12,Math.max(0,(now-lastUpdate)/1000));
- for(let q of players.values()){let visual=q.id===selfId?{...viewPlayer,yaw,pitch,aim,visualReady:awareness,crouch,moving:p.alive&&!paused&&Math.hypot(viewPlayer.vx||0,viewPlayer.vz||0)>.12,sprint:viewPlayer.sprint,visualClock}:{...q,visualClock};if(touch&&q.id!==selfId&&Math.hypot(q.x-p.x,q.z-p.z)>22){
+ for(let q of players.values()){let visual=q.id===selfId?{...viewPlayer,slot,throwCharge:slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1):0,yaw,pitch,aim,visualReady:awareness,crouch,moving:p.alive&&!paused&&Math.hypot(viewPlayer.vx||0,viewPlayer.vz||0)>.12,sprint:viewPlayer.sprint,visualClock}:{...q,visualClock};if(touch&&q.id!==selfId&&Math.hypot(q.x-p.x,q.z-p.z)>22){
  const ch=field.characters.get(q.id)
  if(ch&&frame%2){ch.pending=(ch.pending||0)+dt;continue}
  field.pose(visual,dt+(ch?.pending||0),false);if(ch)ch.pending=0
  }else field.pose(visual,dt,q.id===selfId);if(!paused)ambience?.actor(visual,field.characters.get(q.id),p,yaw)}
  ambience?.weather(p,paused);if(frame%60===0)ambience?.prune(players);
- field.stepRags(dt);field.stepEffects(dt);const scoped=equipment(p).scope&&aim&&p.alive&&!paused;
+ field.stepRags(dt);field.stepEffects(dt);field.stepThrowables(dt);$('coverstate').hidden=!(crouch&&(p.coverNearby||p.coverLeanActive||p.coverDepth>.08));$('coverstate').textContent=aim?'COVER · LEAN':'COVER · AIM';$('throwcharge').firstElementChild.style.width=(slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1)*100:0)+'%';const scoped=slot==='rifle'&&equipment(p).scope&&aim&&p.alive&&!paused;
  $('scope').hidden=!scoped;const own=field.characters.get(selfId);if(own)own.root.setEnabled(!scoped);$('crosshair').style.opacity=p.alive&&!paused?(aim?'1':'.45'):'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (clamp(gameSpread(p,aim)/.014,.43,2.5)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
  }
  field.stepWeather?.(now/1000,viewPlayer);field.scene.render();frame++;
@@ -156,11 +177,11 @@ $('create').onclick=()=>chooseClass(()=>{$('room').value=randomCode();join($('ro
 $('room').addEventListener('keydown',e=>{if(e.key==='Enter')chooseClass(()=>join($('room').value))});$('pause').onclick=pauseGame;$('resume').onclick=resume;$('leave').onclick=()=>returnMenu();
 async function invite(){let url=new URL(location.href);url.search='';url.searchParams.set('room',roomCode);try{await navigator.clipboard.writeText(url.href);toast('Invitation copied: '+roomCode)}catch{toast('Room code: '+roomCode+' — share this code with friends.')}}$('invite').onclick=invite;$('copy').onclick=invite;
 window.addEventListener('keydown',e=>{if(mode==='menu')return;if(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;
- if(e.code==='Space')requestJump();if(e.code==='KeyC'&&!(viewPlayer?.y>0))crouch=!crouch;if(e.code==='KeyR')reload=true;if(e.code==='Tab')toggleScores(true);if(e.code==='Escape'){if(!paused)pauseGame();else resume()}});
+ if(e.code==='Space')requestJump();if(e.code==='KeyC'&&!(viewPlayer?.y>0))crouch=!crouch;if(e.code==='KeyR')reload=true;if(e.code==='KeyQ')switchSlot();if(e.code==='Tab')toggleScores(true);if(e.code==='Escape'){if(!paused)pauseGame();else resume()}});
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')toggleScores(false)});
 window.addEventListener('blur',resetInput);document.addEventListener('visibilitychange',()=>{if(document.hidden)ambience?.stop();else if(mode!=='menu')ambience?.start();resetInput();previousFrame=performance.now();nextFrame=0});
-canvas.addEventListener('mousedown',e=>{if(mode==='menu'||paused||touch)return;audioStart();if(document.pointerLockElement!==canvas){pointer();dragLook={x:e.clientX,y:e.clientY}}if(e.button===0){fireSeq++;fire=true;tapUntil=performance.now()+(equipment(viewPlayer).kind==='compact'?85:260)};if(e.button===2)aim=true});
-window.addEventListener('mouseup',e=>{if(touch)return;if(e.button===0){fire=false;if(equipment(viewPlayer).kind==='compact')tapUntil=Math.min(tapUntil,performance.now()+40)}if(e.button===2)aim=false;dragLook=null});
+canvas.addEventListener('mousedown',e=>{if(mode==='menu'||paused||touch)return;audioStart();if(document.pointerLockElement!==canvas){pointer();dragLook={x:e.clientX,y:e.clientY}}if(e.button===0)startTrigger();if(e.button===2)aim=true});
+window.addEventListener('mouseup',e=>{if(touch)return;if(e.button===0)endTrigger(true);if(e.button===2)aim=false;dragLook=null});
 window.addEventListener('mousemove',e=>{if(touch)return;if(document.pointerLockElement===canvas){if(performance.now()-lastPointerLock>180)aimDelta(e.movementX,e.movementY)}else if(dragLook){aimDelta(e.clientX-dragLook.x,e.clientY-dragLook.y);dragLook={x:e.clientX,y:e.clientY}}});
 window.addEventListener('contextmenu',e=>{if(mode!=='menu')e.preventDefault()});
 document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas){lastPointerLock=performance.now();dragLook=null}else if(mode!=='menu'&&!touch&&performance.now()-lastPointerLock>500&&!paused)pauseGame()});
@@ -204,12 +225,12 @@ look.addEventListener('pointermove',e=>{if(lookId!==e.pointerId)return;aimDelta(
 function lookEnd(e){if(e.pointerId===lookId)lookId=null}
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])look.addEventListener(ev,lookEnd);
 const fireButton=$('fire');let fx=0,fy=0;
-fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(fireId!==null||paused||mode==='menu')return;fireId=e.pointerId;fx=e.clientX;fy=e.clientY;fireButton.setPointerCapture(fireId);fireSeq++;fire=true;tapUntil=performance.now()+(equipment(viewPlayer).kind==='compact'?85:260);fireButton.classList.add('active');audioStart()});
+fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(fireId!==null||paused||mode==='menu')return;fireId=e.pointerId;fx=e.clientX;fy=e.clientY;fireButton.setPointerCapture(fireId);startTrigger();fireButton.classList.add('active');audioStart()});
 fireButton.addEventListener('pointermove',e=>{if(fireId!==e.pointerId)return;if(lookId===null)aimDelta(e.clientX-fx,e.clientY-fy);fx=e.clientX;fy=e.clientY});
-for(const ev of ['pointerup','pointercancel','lostpointercapture'])fireButton.addEventListener(ev,e=>{if(e.pointerId!==fireId)return;fireId=null;fire=false;if(equipment(viewPlayer).kind==='compact')tapUntil=Math.min(tapUntil,performance.now()+40);fireButton.classList.remove('active');if(ev==='pointercancel')tapUntil=0});
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])fireButton.addEventListener(ev,e=>{if(e.pointerId!==fireId)return;fireId=null;endTrigger(ev==='pointerup');fireButton.classList.remove('active');if(ev!=='pointerup')tapUntil=0});
 function action(id,fn){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();if(paused||mode==='menu')return;fn()});b.addEventListener('click',e=>{if(e.detail===0&&!paused&&mode!=='menu')fn()})}
 function requestJump(){if(paused||mode==='menu'||!viewPlayer?.alive||viewPlayer.y>.02||viewPlayer.vy>.1)return;crouch=false;$('crouch').classList.remove('active');jumpSeq++}
-action('jump',requestJump);
+action('jump',requestJump);action('slot',switchSlot);
 action('aim',()=>{aim=!aim;$('aim').classList.toggle('active',aim)});action('crouch',()=>{if(viewPlayer?.y>.02||viewPlayer?.vy>.1)return;crouch=!crouch;$('crouch').classList.toggle('active',crouch)});action('reload',()=>{reload=true;audioStart()});
 if(window.BABYLON){$('practice').disabled=$('join').disabled=$('create').disabled=false;status(query.get('room')?'Invitation ready — choose your callsign and join.':'Ready.')}else status('The 3D engine could not load. Refresh to try again.',true)
 

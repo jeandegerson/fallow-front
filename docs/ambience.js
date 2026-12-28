@@ -1,5 +1,5 @@
 import {equipment} from './classes.js?v=18';
-import {HOUSES} from './sim.js?v=20';
+import {HOUSES} from './sim.js?v=21';
 const files={outside:'outside-rain.mp3',inside:'inside-rain.mp3',gravel:'foot-gravel.mp3',leaves:'foot-leaves.mp3',stone:'foot-stone.mp3',gear:'gear-clack.mp3',thump:'body-thump.mp3',shot:'shot-recorded.mp3',reload:'reload-recorded.mp3'};
 const slots={gravel:6,leaves:7,stone:2,gear:6,thump:2};
 export function shelterAt(x,z){return HOUSES.some(h=>!h[4]&&Math.abs(x-h[0])<h[2]/2&&Math.abs(z-h[1])<h[3]/2)}
