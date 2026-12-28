@@ -2,7 +2,7 @@ import {Field} from './world.js';
 import {Match,move,clamp,angleDiff,WALLS,WORLD,spawn} from './sim.js';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
-const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches;
+const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
 let field=null, mode='menu',socket=null,local=null,selfId=null,state=null,players=new Map(),viewPlayer=null,paused=false,scoreOpen=false,yaw=0,pitch=-.12,fire=false,aim=false,crouch=false,sprint=false,reload=false,moveX=0,moveZ=0,frame=0,lastSent=0,simAccum=0,lastUpdate=0,wasAlive=false,roomCode='',toastTimer,dragLook=null,connected=false;
 let sound=null, lastCombat=0, bootTime=performance.now()/1000, menuName='Rifleman', lastPointerLock=0;
 $('room').value=(query.get('room')||'').replace(/[^a-zA-Z0-9]/g,'').slice(0,8).toUpperCase();
@@ -56,7 +56,7 @@ function currentInput(p){let x=moveX+(keys.has('KeyD')||keys.has('ArrowRight')?1
  let a=field.aim(p,yaw,pitch); // camera-center aim; the server owns all damage and wall tests.
  // Align shooting to the shoulder camera. Movement is still directed by the camera heading.
  return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim?a.yaw:yaw,pitch:fire||aim?a.pitch:pitch,sprint:!paused&&(sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim,fire:!paused&&fire,reload:!paused&&reload}}
-function loop(){let dt=Math.min(.05,field.engine.getDeltaTime()/1000||.016);let now=performance.now();
+function loop(){let dt=Math.min(.08,field.engine.getDeltaTime()/1000||.016);let now=performance.now();
  if(mode==='menu'){field.menu(now/1000-bootTime)}else if(viewPlayer){
  let p=viewPlayer;
  if(p.alive){field.view(p,yaw,pitch,aim,dt);let input=currentInput(p);if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){local.tick(1/30);simAccum-=1/30}if(now-lastSent>45){applyState(local.snapshot());lastSent=now;reload=false}}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)}if(now-lastSent>33&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
@@ -78,9 +78,37 @@ window.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas)
 window.addEventListener('contextmenu',e=>{if(mode!=='menu')e.preventDefault()});
 document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas){lastPointerLock=performance.now();dragLook=null}else if(mode!=='menu'&&!touch&&performance.now()-lastPointerLock>500&&!paused)pauseGame()});
 let stick=null;const joy=$('joystick'),knob=joy.querySelector('i');
-function stickMove(e){let rect=joy.getBoundingClientRect(),x=e.clientX-(rect.left+rect.width/2),y=e.clientY-(rect.top+rect.height/2),r=42,l=Math.max(r,Math.hypot(x,y));moveX=x/l;moveZ=-y/l;knob.style.transform='translate('+moveX*r+'px,'+(-moveZ*r)+'px)'}
+function stickMove(e){let rect=joy.getBoundingClientRect(),x=e.clientX-(rect.left+rect.width/2),y=e.clientY-(rect.top+rect.height/2),r=rect.width*.35,l=Math.max(r,Math.hypot(x,y));moveX=x/l;moveZ=-y/l;knob.style.transform='translate('+moveX*r+'px,'+(-moveZ*r)+'px)'}
 joy.addEventListener('pointerdown',e=>{e.preventDefault();stick=e.pointerId;joy.setPointerCapture(stick);stickMove(e)});joy.addEventListener('pointermove',e=>{if(e.pointerId===stick)stickMove(e)});function stickEnd(e){if(e.pointerId===stick){stick=null;moveX=moveZ=0;knob.style.transform=''}}joy.addEventListener('pointerup',stickEnd);joy.addEventListener('pointercancel',stickEnd);
 const look=$('lookpad');let lookId=null,lx=0,ly=0;look.addEventListener('pointerdown',e=>{e.preventDefault();if(lookId!==null)return;lookId=e.pointerId;lx=e.clientX;ly=e.clientY;look.setPointerCapture(lookId)});look.addEventListener('pointermove',e=>{if(lookId!==e.pointerId)return;aimDelta(e.clientX-lx,e.clientY-ly);lx=e.clientX;ly=e.clientY});function lookEnd(e){if(e.pointerId===lookId)lookId=null}look.addEventListener('pointerup',lookEnd);look.addEventListener('pointercancel',lookEnd);
 function held(id,fn){let b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);fn(true);b.classList.add('active');audioStart()});for(let ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>{fn(false);b.classList.remove('active')})}
-held('fire',v=>fire=v);held('run',v=>sprint=v);$('aim').onclick=()=>{aim=!aim;$('aim').classList.toggle('active',aim)};$('crouch').onclick=()=>{crouch=!crouch;$('crouch').classList.toggle('active',crouch)};$('reload').onclick=()=>{reload=true;audioStart()};
+held('fire',v=>fire=v);$('run').onclick=()=>{sprint=!sprint;$('run').classList.toggle('active',sprint)};$('aim').onclick=()=>{aim=!aim;$('aim').classList.toggle('active',aim)};$('crouch').onclick=()=>{crouch=!crouch;$('crouch').classList.toggle('active',crouch)};$('reload').onclick=()=>{reload=true;audioStart()};
 try{field=new Field(canvas);field.engine.runRenderLoop(loop);status(query.get('room')?'Invitation ready — choose your callsign and join.':'Ready — choose practice or a private room.');}catch(e){console.error(e);status(e.message+' Try a WebGL-capable browser.',true);$('practice').disabled=$('join').disabled=$('create').disabled=true}
+
+document.body.classList.toggle('touch',touch)
+const wide=$('wide'),tip=$('tip'),root=document.documentElement
+function resizeGame(){
+ const full=document.fullscreenElement||document.webkitFullscreenElement
+ wide.textContent=full?'Exit full screen':'Full screen'
+ wide.hidden=!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches)||(!touch&&mode!=='menu'&&!paused)
+ requestAnimationFrame(()=>field?.engine.resize())
+}
+wide.onclick=async()=>{
+ try{
+ if(document.fullscreenElement||document.webkitFullscreenElement)await (document.exitFullscreen||document.webkitExitFullscreen).call(document)
+ else {await (root.requestFullscreen||root.webkitRequestFullscreen).call(root);try{await screen.orientation.lock('landscape')}catch{}}
+ }catch{tip.hidden=false}
+ resizeGame()
+}
+tip.onclick=()=>tip.hidden=true
+for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,resizeGame)
+window.visualViewport?.addEventListener('resize',resizeGame)
+window.addEventListener('resize',()=>{resetInput();stick=lookId=null;knob.style.transform='';resizeGame()})
+new MutationObserver(resizeGame).observe($('hud'),{attributes:true,attributeFilter:['hidden']})
+new MutationObserver(resizeGame).observe($('pausemenu'),{attributes:true,attributeFilter:['hidden']})
+resizeGame()
+let fx,fy
+$('fire').addEventListener('pointerdown',e=>{fx=e.clientX;fy=e.clientY})
+$('fire').addEventListener('pointermove',e=>{if(fire&&$('fire').hasPointerCapture(e.pointerId)){aimDelta(e.clientX-fx,e.clientY-fy);fx=e.clientX;fy=e.clientY}})
+$('minimap').onclick=()=>toggleScores(true)
+$('scoreboard').onclick=()=>toggleScores(false)

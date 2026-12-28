@@ -6,15 +6,24 @@ const rand=(a,b)=>a+(b-a)*rng();
 export class Field {
  constructor(canvas){
   if(!B)throw Error('Babylon.js did not load. Check your connection and refresh.');
-  this.engine=new B.Engine(canvas,true,{preserveDrawingBuffer:true,stencil:true,disableWebGL2Support:false},true);
-  this.engine.setHardwareScalingLevel(Math.max(1,Math.min(2,devicePixelRatio/(matchMedia('(pointer:coarse)').matches?1:1.35))));
-  this.scene=new B.Scene(this.engine);this.scene.clearColor=new B.Color4(.43,.48,.48,1);this.scene.fogMode=B.Scene.FOGMODE_EXP2;this.scene.fogColor=C('#727d78');this.scene.fogDensity=.012;
+  const mobile=navigator.maxTouchPoints>0;
+  this.engine=new B.Engine(canvas,false,{preserveDrawingBuffer:false,stencil:false},false);
+  this.engine.setHardwareScalingLevel(Math.max(1,Math.sqrt(innerWidth*innerHeight/(mobile?510000:1200000))));
+    this.scene=new B.Scene(this.engine);this.scene.clearColor=new B.Color4(.61,.67,.66,1);this.scene.fogMode=B.Scene.FOGMODE_EXP2;this.scene.fogColor=C('#9baba9');this.scene.fogDensity=.016;
   this.scene.ambientColor=C('#555851');this.scene.skipPointerMovePicking=true;
   this.camera=new B.FreeCamera('camera',V(30,12,-42),this.scene);this.camera.minZ=.15;this.camera.maxZ=220;this.camera.fov=.83;this.camera.inputs.clear();this.camera.setTarget(V(0,1,0));
   let hemi=new B.HemisphericLight('cloud light',V(-.3,1,.1),this.scene);hemi.intensity=.93;hemi.diffuse=C('#d4d8d0');hemi.groundColor=C('#676453');
   let sun=new B.DirectionalLight('late autumn light',V(.5,-.9,.65),this.scene);sun.position=V(-35,65,-36);sun.intensity=.83;sun.diffuse=C('#e4d4b6');
-  this.shadow=new B.ShadowGenerator(matchMedia('(pointer:coarse)').matches?512:1024,sun);this.shadow.useBlurExponentialShadowMap=true;this.shadow.blurKernel=12;this.shadow.bias=.002;this.shadow.normalBias=.04;sun.shadowMinZ=1;sun.shadowMaxZ=150;sun.autoCalcShadowZBounds=false;
-  this.m={};this.characters=new Map;this.ragdolls=[];this.effects=[];this.ready=false;this.makeMaterials();this.build();this.ready=true;window.addEventListener('resize',()=>this.engine.resize());}
+  this.shadow=new B.ShadowGenerator(matchMedia('(pointer:coarse)').matches?512:1024,sun);this.shadow.useBlurExponentialShadowMap=!mobile;this.shadow.blurKernel=8;this.shadow.bias=.002;this.shadow.normalBias=.04;sun.shadowMinZ=1;sun.shadowMaxZ=150;sun.autoCalcShadowZBounds=false;
+  this.m={};this.characters=new Map;this.ragdolls=[];this.effects=[];this.ready=false;this.makeMaterials();this.build();
+  const sky=B.MeshBuilder.CreateSphere('sky',{diameter:330,segments:16,sideOrientation:B.Mesh.BACKSIDE},this.scene)
+  sky.infiniteDistance=true;sky.applyFog=false;sky.isPickable=false
+  const skyMat=new B.StandardMaterial('sky wash',this.scene),tex=new B.DynamicTexture('cloud bank',{width:512,height:256},this.scene,false,B.Texture.NEAREST_SAMPLINGMODE)
+  const ctx=tex.getContext(),g=ctx.createLinearGradient(0,0,0,256)
+  for(const [y,c] of [[0,'#526e88'],[.39,'#91a9b4'],[.5,'#e5dac0'],[.61,'#91a9b4'],[1,'#526e88']])g.addColorStop(y,c)
+  ctx.fillStyle=g;ctx.fillRect(0,0,512,256)
+  for(let i=0;i<70;i++){let x=rand(0,512),y=rand(88,123);for(let j=0;j<15;j++){ctx.fillStyle='rgba(245,231,206,.085)';ctx.fillRect(x+rand(-18,18),y+rand(-3,3),rand(5,27),rand(1,4))}}
+  tex.update();skyMat.disableLighting=true;skyMat.emissiveTexture=tex;sky.material=skyMat;this.ready=true;window.addEventListener('resize',()=>this.engine.resize());}
  mat(name,color,tex=null){let m=new B.StandardMaterial(name,this.scene);m.diffuseColor=C(color);m.specularColor=C('#151910');m.ambientColor=C('#5b5e55');if(tex)m.diffuseTexture=tex;this.m[name]=m;return m}
  texture(name,base,kind){let t=new B.DynamicTexture(name,{width:128,height:128},this.scene,false,B.Texture.NEAREST_SAMPLINGMODE);let c=t.getContext();c.fillStyle=base;c.fillRect(0,0,128,128);
   for(let i=0;i<2400;i++){let dark=rng()<.54;c.fillStyle=dark?'rgba(19,23,13,'+rand(.05,.26)+')':'rgba(228,221,188,'+rand(.04,.22)+')';let s=rng()<.08?rand(3,9):rand(1,3);c.fillRect(rand(0,128),rand(0,128),s,s)}
@@ -27,7 +36,7 @@ export class Field {
  ball(name,x,y,z,sx,sy,sz,mat,shadow=true){let a=B.MeshBuilder.CreateSphere(name,{segments:5,diameter:1},this.scene);a.convertToFlatShadedMesh();a.scaling.set(sx,sy,sz);a.position.set(x,y,z);a.material=this.m[mat];a.isPickable=false;a.receiveShadows=true;if(shadow)this.shadow.addShadowCaster(a);return a}
  ground(name,x,z,w,d,mat,y=.012){let a=B.MeshBuilder.CreateGround(name,{width:w,height:d,subdivisions:1},this.scene);a.position.set(x,y,z);a.material=this.m[mat];a.isPickable=false;a.receiveShadows=true;return a}
  build(){
-  this.m.grass.diffuseTexture.uScale=58;this.m.grass.diffuseTexture.vScale=58;this.m.earth.diffuseTexture.uScale=5;this.m.earth.diffuseTexture.vScale=5;this.m.road.diffuseTexture.uScale=5;this.m.road.diffuseTexture.vScale=25;
+  this.m.grass.diffuseTexture.uScale=32;this.m.grass.diffuseTexture.vScale=32;this.m.earth.diffuseTexture.uScale=5;this.m.earth.diffuseTexture.vScale=5;this.m.road.diffuseTexture.uScale=5;this.m.road.diffuseTexture.vScale=25;
   this.ground('fields',0,0,180,162,'grass',0);this.ground('main road',0,0,9,114,'road',.018);
   let road=this.ground('cross lane',0,0,105,6.7,'road',.025);road.material=this.m.road;
   this.ground('crossroads',0,0,15,15,'earth',.032);
@@ -45,10 +54,17 @@ export class Field {
   for(let i=0;i<78;i++){let x=rand(-78,78),z=rand(-73,73);if(Math.abs(x)<8||Math.abs(z)<5||HOUSES.some(h=>Math.abs(x-h[0])<h[2]/2+3&&Math.abs(z-h[1])<h[3]/2+3)||WALLS.some(o=>Math.abs(x-o.x)<o.w/2+2&&Math.abs(z-o.z)<o.d/2+2))continue;this.tree(x,z,rand(.72,1.2));}
   // Field-edge posts, broken fences and stacked hay.
   for(let j=0;j<2;j++){let z=j?36:-36;for(let x=-56;x<-42;x+=3){this.box('stake',x,.63,z,.15,1.25,.15,'darkwood');this.box('rail',x+1.4,.75,z,2.8,.12,.13,'wood',false)}for(let x=42;x<56;x+=3){this.box('stake',x,.63,-z,.15,1.25,.15,'darkwood');this.box('rail',x+1.4,.75,-z,2.8,.12,.13,'wood',false)}}
-  for(let i=0;i<52;i++){let x=rand(-55,55),z=rand(-49,49);if(Math.abs(x)<5||Math.abs(z)<4||WALLS.some(o=>Math.abs(x-o.x)<o.w/2+1&&Math.abs(z-o.z)<o.d/2+1))continue;let a=this.ball('field tuft',x,.10,z,rand(.2,.55),rand(.12,.36),rand(.17,.5),'leaf'+Math.floor(rand(0,4)),false);a.rotation.y=rand(0,6)}
+  for(let i=0;i<120;i++){let x=rand(-55,55),z=rand(-49,49);if(Math.abs(x)<5||Math.abs(z)<4||WALLS.some(o=>Math.abs(x-o.x)<o.w/2+1&&Math.abs(z-o.z)<o.d/2+1))continue;let a=this.ball('field tuft',x,.10,z,rand(.2,.55),rand(.12,.36),rand(.17,.5),'leaf'+Math.floor(rand(0,4)),false);a.rotation.y=rand(0,6)}
   // Roadside telegraph poles (non-interactive scenery).
   let prev=null;for(let z=-42;z<=42;z+=21){let x=6.6;this.box('pole',x,2.35,z,.19,4.7,.19,'darkwood');this.box('crossarm',x,4.25,z,1.45,.15,.18,'wood');if(prev!==null){for(let off of [-.55,.55]){let l=B.MeshBuilder.CreateLines('wire',{points:[V(x+off,4.25,prev),V(x+off,3.85,(z+prev)/2),V(x+off,4.25,z)]},this.scene);l.color=C('#464b42');l.isPickable=false}}prev=z}
   for(let i=0;i<13;i++){let x=rand(-57,57),z=rand(-51,51);if(Math.abs(x)<6||Math.abs(z)<5||WALLS.some(o=>Math.abs(x-o.x)<o.w/2+3&&Math.abs(z-o.z)<o.d/2+3))continue;let a=this.ground('mud scarring',x,z,rand(1,4),rand(1,3),'earth',.014);a.rotation.y=rand(0,3)}
+  // Coarse grass blades with irregular shoulders along both lanes.
+  for(let i=0;i<550;i++){
+   let x=rand(4.7,8.5)*(rng()<.5?-1:1),z=rand(-53,53)
+   if(Math.abs(z)<4)continue
+   const tuft=this.box('dry grass',x,.08,z,rand(.035,.1),rand(.12,.37),.04,rng()<.6?'leaf2':'straw',false)
+   tuft.rotation.z=rand(-.6,.6)
+  }
   // Batch static scenery by material and caster flag for mobile-friendly draw counts.
   const groups=new Map(),renderList=this.shadow.getShadowMap().renderList||[];
   for(const mesh of [...this.scene.meshes]){if(!mesh.material||!(mesh instanceof B.Mesh)||mesh.name==='fields'||mesh.name==='main road'||mesh.name==='cross lane'||mesh.name.includes('yard')||mesh.name==='crossroads'||mesh.name==='mud scarring')continue;
