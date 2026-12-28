@@ -34,3 +34,5 @@ html,body{height:100dvh;overscroll-behavior:none}body{--l:max(12px,env(safe-area
 .touch .topbar{pointer-events:none}
 
 .soundcredits{display:block;text-decoration:none;color:#b7b9a8;font-size:10px;margin-top:6px;opacity:.78;text-align:right}
+.touch #touchui,.touch #joystick,.touch #lookpad,.touch .touchbuttons button{touch-action:none}
+.touch .touchbuttons button:active{transform:none}

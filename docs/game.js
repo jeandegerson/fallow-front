@@ -1,9 +1,9 @@
-import {Field} from './world.js?v=8';
-import {Match,move,clamp,angleDiff,WALLS,WORLD,spawn} from './sim.js?v=8';
+import {Field} from './world.js?v=9';
+import {Match,move,blocked,clamp,angleDiff,WALLS,WORLD,spawn} from './sim.js?v=9';
 import {opponentInView} from './presentation.js?v=5';
-import {FieldSound} from './ambience.js';
+import {FieldSound} from './ambience.js?v=9';
 import {analogSpeed} from './life-motion.js';
-import {SPRINT_SPEED} from './sim.js?v=8';
+import {SPRINT_SPEED} from './sim.js?v=9';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -28,7 +28,7 @@ function impactSound(volume=.07){
 }
 function clickSound(){if(!sound||sound.state!=='running')return;let o=sound.createOscillator(),g=sound.createGain();o.type='triangle';o.frequency.setValueAtTime(170,sound.currentTime);o.frequency.exponentialRampToValueAtTime(65,sound.currentTime+.05);g.gain.setValueAtTime(.05,sound.currentTime);g.gain.exponentialRampToValueAtTime(.001,sound.currentTime+.07);o.connect(g);g.connect(sound.destination);o.start();o.stop(sound.currentTime+.08)}
 function saveName(){menuName=roomName();try{localStorage.setItem('fallow-callsign',menuName)}catch{}}
-function resetInput(){awareness=false;awarenessAt=0;keys.clear();stick=lookId=null;pace=targetPace=0;tapUntil=0;stickX=stickZ=lookX=lookY=0;fire=false;aim=false;moveX=moveZ=0;sprint=false;reload=false;document.querySelectorAll('.touchbuttons button').forEach(b=>b.classList.remove('active'))}
+function resetInput(){awareness=false;awarenessAt=0;keys.clear();stick=lookId=fireId=null;dragLook=null;pace=targetPace=0;tapUntil=0;stickX=stickZ=lookX=lookY=0;fire=false;aim=false;crouch=false;moveX=moveZ=0;sprint=false;reload=false;document.querySelectorAll('.touchbuttons button').forEach(b=>b.classList.remove('active'))}
 function pointer(){if(touch||document.pointerLockElement===canvas)return;try{let q=canvas.requestPointerLock?.();q?.catch?.(()=>{})}catch{}}
 function enter(kind,id,code,snap){mode=kind;selfId=id;roomCode=code;connected=kind==='online';state=null;players.clear();field.reset();paused=false;scoreOpen=false;wasAlive=false;viewPlayer=null;pitch=-.12;resetInput();crouch=false;
  $('lobby').hidden=true;$('hud').hidden=false;$('scoreboard').hidden=true;$('pausemenu').hidden=true;$('invite').hidden=kind!=='online';$('roomtag').textContent=kind==='online'?'ROOM '+code:'PRACTICE';$('copy').hidden=kind!=='online';$('feed').replaceChildren();$('announcement').hidden=true;audioStart();ambience?.start();applyState(snap,true);if(!touch){toast('Click the battlefield to capture the mouse. ESC to pause.')}else toast('Drag farther on the left to jog or run. Swipe on the right to look.');}
@@ -46,18 +46,17 @@ function formatTime(t){t=Math.max(0,Math.ceil(t));return String(Math.floor(t/60)
 function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state=s;lastUpdate=performance.now();let incoming=new Map(s.players.map(p=>[p.id,p]));let p=incoming.get(selfId);if(!p)return;
  if(first||p.alive&&!wasAlive||!viewPlayer){correctionX=correctionZ=simAccum=0;prevX=p.x;prevZ=p.z;yaw=p.yaw;pitch=-.12;viewPlayer={...p,input:{}};crouch=false}
  else {
- const {x,z,input}=viewPlayer
+ const {x,z,input,vx,vz}=viewPlayer, snap=Math.hypot(p.x-x,p.z-z)>3;
  if(mode==='online'){
-   correctionX=p.x-x;correctionZ=p.z-z
-   if(Math.hypot(correctionX,correctionZ)>3){Object.assign(viewPlayer,p);correctionX=correctionZ=0}
+   correctionX=snap?0:p.x-x;correctionZ=snap?0:p.z-z;
  }
- Object.assign(viewPlayer,p,{x:Math.abs(p.x-x)>3?p.x:x,z:Math.abs(p.z-z)>3?p.z:z,input})
+ Object.assign(viewPlayer,p,{x:snap?p.x:x,z:snap?p.z:z,input,vx:mode==='online'&&!snap&&p.alive?vx:p.vx,vz:mode==='online'&&!snap&&p.alive?vz:p.vz})
  }
  for(let id of players.keys())if(!incoming.has(id))field.remove(id);
- for(let e of s.events||[]){if(e.type==='shot'){field.tracer(e);if(e.id===selfId){soundShot(.19);lastCombat=performance.now();field.recoil=.021;if(!touch)canvas.style.cursor='none'}else{let d=Math.hypot(e.from[0]-viewPlayer.x,e.from[2]-viewPlayer.z);if(d<45)soundShot(.12*(1-d/49))}}
+ for(let e of s.events||[]){if(e.type==='shot'){field.tracer(e);if(e.id===selfId){if(!ambience?.recording('shot',.95))soundShot(.36);lastCombat=performance.now();field.recoil=.021;if(!touch)canvas.style.cursor='none'}else{let d=Math.hypot(e.from[0]-viewPlayer.x,e.from[2]-viewPlayer.z);if(d<55){const pan=(Math.cos(yaw)*(e.from[0]-viewPlayer.x)-Math.sin(yaw)*(e.from[2]-viewPlayer.z))/16,vol=.65*Math.pow(1-d/55,1.7);if(!ambience?.recording('shot',vol,pan))soundShot(vol*.55)}}}
  else if(e.type==='hit'){const victim=incoming.get(e.id)||players.get(e.id);field.hit(e,incoming.get(e.by)||players.get(e.by),victim);if(victim){const d=Math.hypot(victim.x-viewPlayer.x,victim.z-viewPlayer.z);if(!ambience?.cue('thump',.31*Math.max(0,1-d/24),0,.84))impactSound(.15*Math.max(0,1-d/24))}if(e.by===selfId){$('hitmarker').style.opacity=1;setTimeout(()=>$('hitmarker').style.opacity=0,100);clickSound()}if(e.id===selfId){$('damage').style.opacity=.65;setTimeout(()=>$('damage').style.opacity=0,160)}}
  else if(e.type==='down'){let target=incoming.get(e.id)||players.get(e.id),killer=incoming.get(e.by)||players.get(e.by);field.ragdoll(e,target?.team||0);feed(killer?.name||'Soldier',target?.name||'Soldier');}
- else if(e.type==='reload'&&e.id===selfId){/* synchronized recorded gear Foley follows the pose */}
+ else if(e.type==='reload'){/* recorded Foley is synchronized by the actor animation */}
  else if(e.type==='reset'){field.reset();$('feed').replaceChildren();wasAlive=false}
  }
  wasAlive=p.alive;players=incoming;
@@ -101,27 +100,27 @@ function loop(){
  if(paused&&mode==='practice')return
  if(mode==='menu'){field.menu(now/1000-bootTime)}else if(viewPlayer){
  let p=viewPlayer;
- const response=1-Math.exp(-dt*29),lookResponse=1-Math.exp(-dt*63)
+ const lookResponse=1-Math.exp(-dt*63)
  pace+=clamp(targetPace-pace,-dt*3.2,dt*2.1)
- stickX+=(moveX-stickX)*response;stickZ+=(moveZ-stickZ)*response
+ stickX=moveX;stickZ=moveZ
  yaw+=lookX*lookResponse; yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw))
  pitch=clamp(pitch-lookY*lookResponse,-.76,.72)
  lookX*=1-lookResponse;lookY*=1-lookResponse
 
  if(p.alive){let input=currentInput(p);if(input.fire&&p.ammo&&!p.reloadUntil){const rig=field.characters.get(selfId);if(rig)rig.ready=Math.max(rig.ready||0,.4)}if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;local.tick(1/30);simAccum-=1/30}
  const actor=local.players.get(selfId),alpha=simAccum*30;
- p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;
-if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&actor.reloadUntil)reload=false;else if(input.reload&&actor.ammo===8)reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)
- const error=Math.hypot(correctionX,correctionZ),slack=Math.hypot(input.mx,input.mz)>.05?.32:.005
+ p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;p.vx=actor.vx;p.vz=actor.vz;
+if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&(actor.reloadUntil||actor.ammo===8||actor.reserve===0))reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)
+ const error=Math.hypot(correctionX,correctionZ),slack=Math.hypot(p.vx||0,p.vz||0)>.12?.38:.025
  if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;
- p.x+=correctionX*k;p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.fire!==loop.trigger)&&socket?.readyState===WebSocket.OPEN){loop.trigger=input.fire;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
+ if(!blocked(p.x+correctionX*k,p.z))p.x+=correctionX*k;if(!blocked(p.x,p.z+correctionZ*k))p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.fire!==loop.trigger)&&socket?.readyState===WebSocket.OPEN){loop.trigger=input.fire;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
  field.view(viewPlayer,yaw,pitch,aim,dt); }else{field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
  // A local animation cue, evaluated at 10 Hz to avoid additional per-frame work.
  // It neither moves the camera nor changes the actual aim/fire inputs.
  if(!p.alive||paused){awareness=false;awarenessAt=0}
  else if(now>=awarenessAt){awareness=opponentInView(p,field.camera.position,yaw,pitch,players.values(),WALLS,awareness);awarenessAt=now+100}
  const visualClock=mode==='practice'?local.clock:(state?.clock||0)+Math.min(.12,Math.max(0,(now-lastUpdate)/1000));
- for(let q of players.values()){let visual=q.id===selfId?{...viewPlayer,yaw,pitch,aim,visualReady:awareness,crouch,moving:p.alive&&!paused&&(Math.hypot(moveX,moveZ)>.1||['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys.has(k))),sprint:viewPlayer.sprint,visualClock}:{...q,visualClock};if(touch&&q.id!==selfId&&Math.hypot(q.x-p.x,q.z-p.z)>22){
+ for(let q of players.values()){let visual=q.id===selfId?{...viewPlayer,yaw,pitch,aim,visualReady:awareness,crouch,moving:p.alive&&!paused&&Math.hypot(viewPlayer.vx||0,viewPlayer.vz||0)>.12,sprint:viewPlayer.sprint,visualClock}:{...q,visualClock};if(touch&&q.id!==selfId&&Math.hypot(q.x-p.x,q.z-p.z)>22){
  const ch=field.characters.get(q.id)
  if(ch&&frame%2){ch.pending=(ch.pending||0)+dt;continue}
  field.pose(visual,dt+(ch?.pending||0),false);if(ch)ch.pending=0
@@ -138,11 +137,11 @@ window.addEventListener('keydown',e=>{if(mode==='menu')return;if(['Tab','ArrowUp
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')toggleScores(false)});
 window.addEventListener('blur',resetInput);document.addEventListener('visibilitychange',()=>{if(document.hidden)ambience?.stop();else if(mode!=='menu')ambience?.start();resetInput();previousFrame=performance.now();nextFrame=0});
 canvas.addEventListener('mousedown',e=>{if(mode==='menu'||paused||touch)return;audioStart();if(document.pointerLockElement!==canvas){pointer();dragLook={x:e.clientX,y:e.clientY}}if(e.button===0){fire=true;tapUntil=performance.now()+260};if(e.button===2)aim=true});
-window.addEventListener('mouseup',e=>{if(e.button===0)fire=false;if(e.button===2)aim=false;dragLook=null});
-window.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas){if(performance.now()-lastPointerLock>180)aimDelta(e.movementX,e.movementY)}else if(dragLook){aimDelta(e.clientX-dragLook.x,e.clientY-dragLook.y);dragLook={x:e.clientX,y:e.clientY}}});
+window.addEventListener('mouseup',e=>{if(touch)return;if(e.button===0)fire=false;if(e.button===2)aim=false;dragLook=null});
+window.addEventListener('mousemove',e=>{if(touch)return;if(document.pointerLockElement===canvas){if(performance.now()-lastPointerLock>180)aimDelta(e.movementX,e.movementY)}else if(dragLook){aimDelta(e.clientX-dragLook.x,e.clientY-dragLook.y);dragLook={x:e.clientX,y:e.clientY}}});
 window.addEventListener('contextmenu',e=>{if(mode!=='menu')e.preventDefault()});
 document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas){lastPointerLock=performance.now();dragLook=null}else if(mode!=='menu'&&!touch&&performance.now()-lastPointerLock>500&&!paused)pauseGame()});
-let stick=null,originX=0,originY=0,pace=0,targetPace=0;const joy=$('joystick');
+let stick=null,fireId=null,originX=0,originY=0,pace=0,targetPace=0;const joy=$('joystick');
 function stickMove(e){
  if(e.pointerId!==stick)return
  const dx=e.clientX-originX,dy=e.clientY-originY,r=Math.hypot(dx,dy)
@@ -152,15 +151,23 @@ function stickMove(e){
  moveX=dx/Math.max(46,r);moveZ=-dy/Math.max(46,r)
 }
 joy.addEventListener('pointerdown',e=>{
- e.preventDefault();if(stick!==null||paused)return
+ e.preventDefault();if(stick!==null||paused||mode==='menu')return
  stick=e.pointerId;originX=e.clientX;originY=e.clientY;joy.setPointerCapture(stick)
 })
 joy.addEventListener('pointermove',stickMove)
-function stickEnd(e){if(e.pointerId===stick){stick=null;moveX=moveZ=targetPace=pace=0}}
+function stickEnd(e){if(e.pointerId===stick){stick=null;moveX=moveZ=stickX=stickZ=targetPace=pace=0}}
 for(const name of ['pointerup','pointercancel','lostpointercapture'])joy.addEventListener(name,stickEnd)
-const look=$('lookpad');let lookId=null,lx=0,ly=0;look.addEventListener('pointerdown',e=>{e.preventDefault();if(lookId!==null)return;lookId=e.pointerId;lx=e.clientX;ly=e.clientY;look.setPointerCapture(lookId)});look.addEventListener('pointermove',e=>{if(lookId!==e.pointerId)return;aimDelta(e.clientX-lx,e.clientY-ly);lx=e.clientX;ly=e.clientY});function lookEnd(e){if(e.pointerId===lookId)lookId=null}look.addEventListener('pointerup',lookEnd);look.addEventListener('pointercancel',lookEnd);
-function held(id,fn){let b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);fn(true);b.classList.add('active');audioStart()});for(let ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>{fn(false);b.classList.remove('active')})}
-held('fire',v=>{fire=v;if(v)tapUntil=performance.now()+260});$('aim').onclick=()=>{aim=!aim;$('aim').classList.toggle('active',aim)};$('crouch').onclick=()=>{crouch=!crouch;$('crouch').classList.toggle('active',crouch)};$('reload').onclick=()=>{reload=true;audioStart()};
+const look=$('lookpad');let lookId=null,lx=0,ly=0;
+look.addEventListener('pointerdown',e=>{e.preventDefault();if(lookId!==null||paused||mode==='menu')return;lookId=e.pointerId;lx=e.clientX;ly=e.clientY;look.setPointerCapture(lookId)});
+look.addEventListener('pointermove',e=>{if(lookId!==e.pointerId)return;aimDelta(e.clientX-lx,e.clientY-ly);lx=e.clientX;ly=e.clientY});
+function lookEnd(e){if(e.pointerId===lookId)lookId=null}
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])look.addEventListener(ev,lookEnd);
+const fireButton=$('fire');let fx=0,fy=0;
+fireButton.addEventListener('pointerdown',e=>{e.preventDefault();if(fireId!==null||paused||mode==='menu')return;fireId=e.pointerId;fx=e.clientX;fy=e.clientY;fireButton.setPointerCapture(fireId);fire=true;tapUntil=performance.now()+260;fireButton.classList.add('active');audioStart()});
+fireButton.addEventListener('pointermove',e=>{if(fireId!==e.pointerId)return;if(lookId===null)aimDelta(e.clientX-fx,e.clientY-fy);fx=e.clientX;fy=e.clientY});
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])fireButton.addEventListener(ev,e=>{if(e.pointerId!==fireId)return;fireId=null;fire=false;fireButton.classList.remove('active');if(ev==='pointercancel')tapUntil=0});
+function action(id,fn){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();if(paused||mode==='menu')return;fn()});b.addEventListener('click',e=>{if(e.detail===0&&!paused&&mode!=='menu')fn()})}
+action('aim',()=>{aim=!aim;$('aim').classList.toggle('active',aim)});action('crouch',()=>{crouch=!crouch;$('crouch').classList.toggle('active',crouch)});action('reload',()=>{reload=true;audioStart()});
 try{field=new Field(canvas);field.engine.runRenderLoop(loop);status(query.get('room')?'Invitation ready — choose your callsign and join.':'Ready — choose practice or a private room.');}catch(e){console.error(e);status(e.message+' Try a WebGL-capable browser.',true);$('practice').disabled=$('join').disabled=$('create').disabled=true}
 
 document.body.classList.toggle('touch',touch)
@@ -185,8 +192,5 @@ window.addEventListener('resize',resizeGame)
 new MutationObserver(resizeGame).observe($('hud'),{attributes:true,attributeFilter:['hidden']})
 new MutationObserver(resizeGame).observe($('pausemenu'),{attributes:true,attributeFilter:['hidden']})
 resizeGame()
-let fx,fy
-$('fire').addEventListener('pointerdown',e=>{fx=e.clientX;fy=e.clientY})
-$('fire').addEventListener('pointermove',e=>{if(fire&&$('fire').hasPointerCapture(e.pointerId)){aimDelta(e.clientX-fx,e.clientY-fy);fx=e.clientX;fy=e.clientY}})
 $('minimap').onclick=()=>toggleScores(true)
 $('scoreboard').onclick=()=>toggleScores(false)

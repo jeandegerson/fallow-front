@@ -8,8 +8,8 @@ test('graduated joystick reaches the shared sprint speed without a Run button',(
  assert.ok(analogSpeed(.5,SPRINT_SPEED)<4.1);
  assert.equal(analogSpeed(1,SPRINT_SPEED),SPRINT_SPEED);
  assert.equal(SPRINT_SPEED,6.9);
- const p=player('t','T',0);p.x=15;p.z=-50;p.input={mx:0,mz:1,yaw:0,sprint:true};move(p,.1);
- assert.ok(Math.abs(p.z+50-.69)<1e-8);
+ const p=player('t','T',0);p.x=15;p.z=-50;p.input={mx:0,mz:1,yaw:0,sprint:true};for(let i=0;i<30;i++)move(p,1/30);
+ assert.ok(Math.abs(p.vz-6.9)<1e-8);
 });
 test('reload animation releases and regrips the virtual prop, then ends in the original pose',()=>{
  assert.equal(RELOAD_SECONDS,2.05);

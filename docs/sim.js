@@ -28,9 +28,23 @@ export function move(p,dt){let i=p.input;if(!p.alive||!i)return;
  p.yaw=Number.isFinite(i.yaw)?i.yaw:p.yaw;p.pitch=clamp(i.pitch||0,-.9,.9);
  p.crouch=!!i.crouch;p.aim=!!i.aim;p.sprint=!!i.sprint&&z>0&&!p.aim&&!p.crouch;
  let speed=p.crouch?2.05:p.aim?2.8:p.sprint?SPRINT_SPEED:4.1;
- let heading=Number.isFinite(i.heading)?i.heading:p.yaw;let dx=(Math.cos(heading)*x+Math.sin(heading)*z)*speed*dt/m,dz=(-Math.sin(heading)*x+Math.cos(heading)*z)*speed*dt/m;
- if(!blocked(p.x+dx,p.z))p.x+=dx;if(!blocked(p.x,p.z+dz))p.z+=dz;
- p.moving=mag(x,z)>.08;}
+ let heading=Number.isFinite(i.heading)?i.heading:p.yaw;
+ const tx=(Math.cos(heading)*x+Math.sin(heading)*z)*speed/m,tz=(-Math.sin(heading)*x+Math.cos(heading)*z)*speed/m;
+ // Actual world-space inertia. A full sprint takes about 0.43 s to stop;
+ // fresh directional input immediately begins changing velocity.
+ let vx=Number.isFinite(p.vx)?p.vx:0,vz=Number.isFinite(p.vz)?p.vz:0;
+ let remaining=Math.max(0,dt);
+ while(remaining>1e-7){
+  const t=Math.min(remaining,1/30);remaining-=t;
+  const ax=tx-vx,az=tz-vz,d=mag(ax,az),current=mag(vx,vz),target=mag(tx,tz);
+  const rate=target<.02?(current>4.1?16:18):target<current?24:32;
+  const f=d>0?Math.min(1,rate*t/d):1,nx=vx+ax*f,nz=vz+az*f;
+  const dx=(vx+nx)*.5*t,dz=(vz+nz)*.5*t;
+  vx=nx;vz=nz;
+  if(!blocked(p.x+dx,p.z))p.x+=dx;else vx=0;
+  if(!blocked(p.x,p.z+dz))p.z+=dz;else vz=0;
+ }
+ p.vx=vx;p.vz=vz;p.moving=mag(vx,vz)>.08;}
 export function rayBox(ox,oy,oz,dx,dy,dz,o){
  let t0=0,t1=120;
  for(const [p,d,a,b] of [[ox,dx,o.x-o.w/2,o.x+o.w/2],[oy,dy,0,o.h],[oz,dz,o.z-o.d/2,o.z+o.d/2]]){
@@ -49,7 +63,7 @@ export function cast(p,players,yaw=p.yaw,pitch=p.pitch){
  let cy=q.crouch?1.12:1.72,hd=sphereHit(ox,oy,oz,dx,dy,dz,q.x,cy,q.z,.25),bh=sphereHit(ox,oy,oz,dx,dy,dz,q.x,cy-.57,q.z,.48),lh=sphereHit(ox,oy,oz,dx,dy,dz,q.x,cy-1.12,q.z,.34);
  let t=Math.min(hd,bh,lh);if(t<distance){distance=t;hit=q;head=t===hd}}
  return {hit,head,x:ox+dx*distance,y:oy+dy*distance,z:oz+dz*distance,ox,oy,oz,dx,dz}}
-export function player(id,name,team,index=0,bot=false){return{id,name,team,...spawn(team,index),pitch:0,hp:100,alive:true,ammo:8,reserve:48,kills:0,deaths:0,bot,input:{},nextFire:0,reloadUntil:0,respawnAt:0,invuln:0,moving:false}}
+export function player(id,name,team,index=0,bot=false){return{id,name,team,...spawn(team,index),pitch:0,hp:100,alive:true,ammo:8,reserve:48,kills:0,deaths:0,bot,input:{},nextFire:0,reloadUntil:0,respawnAt:0,invuln:0,moving:false,vx:0,vz:0}}
 export class Match {
  constructor(code){this.code=code;this.players=new Map;this.events=[];this.clock=0;this.score=[0,0];this.round=480;this.over=false;}
  add(id,name,bot=false,team=null){if(team===null){let counts=[0,0];for(let p of this.players.values())counts[p.team]++;team=counts[0]<=counts[1]?0:1}let p=player(id,name,team,this.players.size,bot);p.invuln=this.clock+1.7;this.players.set(id,p);return p}
@@ -58,13 +72,13 @@ export class Match {
  tick(dt){this.clock+=dt;if(this.over){if(this.clock>=this.resetAt)this.restart();else return}
  this.round=Math.max(0,this.round-dt);
  for(let p of this.players.values()){
- if(!p.alive){if(this.clock>=p.respawnAt){Object.assign(p,spawn(p.team,Math.floor(Math.random()*5)),{hp:100,alive:true,ammo:8,reserve:48,reloadUntil:0,invuln:this.clock+2,pitch:0,input:{},moving:false});this.events.push({type:'spawn',id:p.id})}continue}
+ if(!p.alive){if(this.clock>=p.respawnAt){Object.assign(p,spawn(p.team,Math.floor(Math.random()*5)),{hp:100,alive:true,ammo:8,reserve:48,reloadUntil:0,invuln:this.clock+2,pitch:0,input:{},moving:false,vx:0,vz:0});this.events.push({type:'spawn',id:p.id})}continue}
  if(p.bot)this.bot(p,dt);move(p,dt);
  if(p.reloadUntil&&this.clock>=p.reloadUntil){let n=Math.min(8-p.ammo,p.reserve);p.ammo+=n;p.reserve-=n;p.reloadUntil=0;}
  if((p.input.reload||p.ammo===0)&&p.ammo<8&&p.reserve>0&&!p.reloadUntil){p.reloadUntil=this.clock+2.05;this.events.push({type:'reload',id:p.id})}
  if(p.input.fire&&p.ammo>0&&!p.reloadUntil&&!p.sprint&&this.clock>=p.nextFire){p.nextFire=this.clock+.48;p.ammo--;let r=cast(p,this.players.values());this.events.push({type:'shot',id:p.id,from:[r.ox,r.oy,r.oz],to:[r.x,r.y,r.z]});
  if(r.hit&&r.hit.invuln<=this.clock){let q=r.hit;q.hp=Math.max(0,q.hp-(r.head?76:39));this.events.push({type:'hit',id:q.id,by:p.id,hp:q.hp});
- if(q.hp===0){q.alive=false;q.moving=false;q.deaths++;q.respawnAt=this.clock+4;p.kills++;this.score[p.team]++;this.events.push({type:'down',id:q.id,by:p.id,x:q.x,z:q.z,yaw:q.yaw,dx:r.dx,dz:r.dz})}}}
+ if(q.hp===0){q.alive=false;q.moving=false;q.vx=q.vz=0;q.deaths++;q.respawnAt=this.clock+4;p.kills++;this.score[p.team]++;this.events.push({type:'down',id:q.id,by:p.id,x:q.x,z:q.z,yaw:q.yaw,dx:r.dx,dz:r.dz})}}}
  }
  if(this.round<=0||Math.max(...this.score)>=25){this.over=true;this.resetAt=this.clock+8;this.events.push({type:'end',score:[...this.score]})}
  }

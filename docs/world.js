@@ -1,4 +1,4 @@
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED} from './sim.js?v=8';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED} from './sim.js?v=9';
 import {reloadPose,RELOAD_SECONDS} from './life-motion.js';
 import {blendPose,spring,twoBoneMid} from './presentation.js?v=5';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
@@ -399,7 +399,7 @@ export class Field {
   const speed=c.speed=blendPose(priorSpeed,rawSpeed,dt,18,18);
   const stop=c.motion.stop??(c.motion.stop={x:0,v:0,latch:false,peak:0});
   stop.peak=Math.max(rawSpeed,stop.peak*Math.exp(-dt*1.25));
-  if(stop.peak>4.7&&rawSpeed<4.25&&priorSpeed>rawSpeed+.45&&!stop.latch){stop.x=Math.min(1,stop.x+.49);stop.v=Math.min(15,stop.v+10);stop.latch=true}
+  if(stop.peak>5.1&&rawSpeed<5.2&&priorSpeed>rawSpeed+.15&&!stop.latch){stop.x=Math.min(1,stop.x+.49);stop.v=Math.min(15,stop.v+10);stop.latch=true}
   if(rawSpeed>5.0&&q.moving!==false)stop.latch=false;
   [stop.x,stop.v]=spring(stop.x,stop.v,0,dt,14,.53);const brake=clamp(stop.x,-.19,1);
   c.duck=blendPose(c.duck,Number(!!q.crouch),dt,11,8);
