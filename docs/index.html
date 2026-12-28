@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#242820"><link rel="manifest" href="manifest.webmanifest?v=15"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Rifleman at the Front</title>
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="style.css?v=36">
 <style>
 #armies{margin:8px auto 14px;max-width:340px;color:#e5d7b4}
 #armies>div{display:grid;grid-template-columns:1fr 44px 46px 44px;align-items:center;margin-top:5px}
@@ -17,7 +17,7 @@
 @media(max-height:440px){#hud .pausecard{padding:10px}#armies{margin:4px auto}#hud .pausecard h2{display:none}}
 </style></head>
 <body class="menu-mode">
-<canvas id="world" aria-label="Rifleman at the Front 3D battlefield"></canvas>
+<canvas id="world" tabindex="-1" aria-label="Rifleman at the Front 3D battlefield"></canvas>
 <div id="grain"></div><div class="vignette"></div>
 <div id="office" aria-hidden="true"><div class="bureau"><canvas id="rain" width="242" height="272"></canvas><i class="light"></i><i class="seconds"></i><i class="steam"></i><i class="steam second"></i><i class="dial"></i></div></div>
 <main id="lobby">
@@ -35,7 +35,7 @@
       <div id="status" role="status">Preparing menu…</div>
     </div>
   </div>
-  <footer class="menu-footer"><span>Field Build 35</span><button class="musicSwitch">Music · On</button><a href="audio-credits.md" target="_blank" rel="noopener">Sound credits</a></footer>
+  <footer class="menu-footer"><span>Field Build 36</span><button class="musicSwitch">Music · On</button><a href="audio-credits.md" target="_blank" rel="noopener">Sound credits</a></footer>
 </main>
 <section hidden id="rooms" aria-label="Multiplayer lobby">
  <div class="roster">
@@ -66,11 +66,11 @@
  <div id="aidHint" role="status" style="position:absolute;top:24%;width:100%;text-align:center;color:#ffe4ac;text-shadow:0 1px 3px black;font:16px Georgia;pointer-events:none"></div><div id="touchui"><div id="joystick"><i></i></div><div id="lookpad"></div><div class="touchbuttons"><button id="aim">AIM</button><button id="fire">FIRE</button><button id="reload">R</button><button id="jump">JUMP</button><button id="crouch">CROUCH</button></div></div>
  <div id="announcement" hidden><div id="announceTitle">DOWN</div><small id="announceSub"></small></div>
  <div id="scoreboard" hidden><div class="scorecard"><h2>FIELD REPORT</h2><div id="scores"></div></div></div>
- <div id="pausemenu" hidden><div class="pausecard"><h2>Paused</h2><section id="armies" hidden><strong>AI soldiers</strong><div><span>Able</span><button id="minus0" aria-label="Remove Able AI">−</button><output id="bots0">0</output><button id="plus0" aria-label="Add Able AI">+</button></div><div><span>Ember</span><button id="minus1" aria-label="Remove Ember AI">−</button><output id="bots1">0</output><button id="plus1" aria-label="Add Ember AI">+</button></div></section><button id="resume" class="primary">Resume</button><button class="musicSwitch secondary">Music · On</button><button id="leave" class="secondary">Leave match</button></div></div>
- <div id="toast" role="status"></div>
+ <div id="pausemenu" hidden><div class="pausecard"><h2>Paused</h2><section id="armies" hidden><strong>AI soldiers</strong><div><span>Able</span><button id="minus0" aria-label="Remove Able AI">−</button><output id="bots0">0</output><button id="plus0" aria-label="Add Able AI">+</button></div><div><span>Ember</span><button id="minus1" aria-label="Remove Ember AI">−</button><output id="bots1">0</output><button id="plus1" aria-label="Add Ember AI">+</button></div></section><p class="controlnote desktop-controls">W A S D / arrows · Move &nbsp; Shift · Sprint<br>Mouse · Look &nbsp; Left / right mouse · Action / Aim<br>Space · Jump &nbsp; C · Crouch &nbsp; R · Reload<br>Q · Switch item &nbsp; Tab · Scoreboard &nbsp; Esc · Pause</p><button id="resume" class="primary">Resume</button><button class="musicSwitch secondary">Music · On</button><button id="leave" class="secondary">Leave match</button></div></div>
+ <button id="captureMouse" hidden>Click to play</button><div id="toast" role="status"></div>
 </div>
 <button id="wide">Full screen</button><div id="rotate">Turn your device sideways to play</div><button id="tip" hidden>For full screen, open this page in Safari, tap Share → Add to Home Screen, then launch Rifleman at the Front from its icon. Tap to dismiss.</button><noscript>This game requires JavaScript and WebGL.</noscript>
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
-<script type="module" src="game.js?v=35"></script>
+<script type="module" src="game.js?v=36"></script>
 </body>
 </html>
