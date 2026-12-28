@@ -48,3 +48,8 @@ html,body{height:100dvh;overscroll-behavior:none}body{--l:max(12px,env(safe-area
 #hitmarker[data-region="head"]{color:#edaa83}
 #hitmarker[data-region="limb"]{color:#d2d6c5;font-size:29px}
 #hitmarker[data-region="chest"]{color:#fff;font-size:35px}
+
+/* Unobtrusive while moving/looking; full visibility while active. */
+#crosshair{opacity:.45;transition:opacity .12s ease;pointer-events:none}
+.touch #aim:not(.active){opacity:.5}
+.touch #aim.active{opacity:1}

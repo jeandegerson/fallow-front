@@ -3,6 +3,7 @@ import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=12';
 import {blendPose,spring,twoBoneMid} from './presentation.js?v=5';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
+import {crouchGait} from './crouch-gait.js?v=13';
 import {surfacePixels,groundTone,woodlandStyle,crownGeometry,skyTint,noise as artNoise} from './landscape-art.js';
 import {garmentDefinition,writeGarment} from './garments.js';
 const B=globalThis.BABYLON;
@@ -452,7 +453,9 @@ export class Field {
    [m.x,m.v]=spring(m.x,m.v,target,dt,omega,damping);return m.x;
   };
   const breath=Math.sin((c.breath=(c.breath||0)+dt*1.48))*(1-w);
-  const body=gait.body;
+  const low=crouchGait(c.gait.phase,gait.stride*(1-airPose),lowRun),lowBlend=d*(1-airPose);
+  const body={...gait.body};
+  for(const key of ['x','y','z','pitch','yaw','roll'])body[key]+=(low.body[key]-body[key])*lowBlend;
   // Secondary inertia belongs to the upper body, leaving the TCW foot cycle intact.
   const leanZ=springTo('accelerationLean',clamp(localAZ*.011,-.14,.14),15,.64);
   const leanX=springTo('turnLean',clamp(-localAX*.010,-.13,.13),15,.64);
@@ -462,16 +465,16 @@ export class Field {
 
   // TCW uses .364m upper/lower segments, and the same 0.06m hip drop.
   // FF boots have a slightly different sole thickness (+.011m), and crouch is an additive pose.
-  const L=.364,bodyPitch=body.pitch+.14*d+.105*lowRun+.125*brace+leanZ-.14*recoil+.23*localHitZ*flinch+.20*brake+.11*loading.inspect+.16*tuck+.18*land;
-  const halfCrouch=.875*d-.22*lowRun+.32*brace+.16*Math.max(0,flinch)+.10*Math.max(0,recoil)+.23*Math.max(0,brake)+.30*tuck+.38*Math.max(0,land);
-  const pelvis=V(body.x+.09*localHitX*flinch+.027*leanX,body.y+.011-.728*(1-Math.cos(halfCrouch))-.018*flinch,.018*brace-.08*d-.058*recoil+.11*localHitZ*flinch+.052*brake);
+  const L=.364,bodyPitch=body.pitch+.125*brace+leanZ-.14*recoil+.23*localHitZ*flinch+.20*brake+.11*loading.inspect+.16*tuck+.18*land;
+  const halfCrouch=.32*brace+.16*Math.max(0,flinch)+.10*Math.max(0,recoil)+.23*Math.max(0,brake)+.30*tuck+.38*Math.max(0,land);
+  const pelvis=V(body.x+.09*localHitX*flinch+.027*leanX,body.y+.011-.728*(1-Math.cos(halfCrouch))-.018*flinch,(body.z||0)+.018*brace-.08*d-.058*recoil+.11*localHitZ*flinch+.052*brake);
   const bodyQ=B.Quaternion.RotationYawPitchRoll(twist,bodyPitch,roll);
   const rotate=(v,q)=>{const m=B.Matrix.Identity();q.toRotationMatrix(m);return B.Vector3.TransformNormal(v,m)};
   const axisX=B.Axis.X,legQ=(t)=>B.Quaternion.RotationAxis(axisX,t);
   const j=[null,null,pelvis.clone()],feet=[];
   for(let i=0;i<2;i++){
    const sign=i?1:-1,b=9+i*3,g=gait.legs[i];
-   const hipAngle=g.hip*(1-airPose)-halfCrouch-.3*tuck+sign*.14*tuck-.14*d-.10*brace+sign*.12*brace,kneeAngle=g.knee*(1-airPose)+2*halfCrouch+.21*tuck;
+   const hipAngle=g.hip*(1-airPose)-halfCrouch-.3*tuck+sign*.14*tuck-.10*brace+sign*.12*brace,kneeAngle=g.knee*(1-airPose)+2*halfCrouch+.21*tuck;
    const hip=pelvis.add(rotate(V(sign*(.112+.022*d+.036*brace),-.06,sign*.018*brace),bodyQ));
    const q1=bodyQ.multiply(legQ(hipAngle)),q2=q1.multiply(legQ(kneeAngle));
    let kneeVec=rotate(V(0,-L,0),q1),ankleVec=rotate(V(0,-L,0),q2);
@@ -480,7 +483,19 @@ export class Field {
    const sideways=B.Quaternion.RotationAxis(B.Axis.Y,Math.asin(lateral)*.72);
    if(Math.abs(lateral)>.01){kneeVec=rotate(kneeVec,sideways);ankleVec=rotate(ankleVec,sideways)}
    j[b]=hip;j[b+1]=hip.add(kneeVec);j[b+2]=j[b+1].add(ankleVec);
-   const boot=q2.multiply(legQ(g.boot-halfCrouch));
+   let boot=q2.multiply(legQ(g.boot-halfCrouch));
+   if(lowBlend>.001){
+    const step=low.feet[i],swing=rotate(V(0,0,step.z),sideways);
+    const ankleTarget=V(sign*(.134+.025*brace)+swing.x,step.y,-.055+swing.z);
+    let ankle=B.Vector3.Lerp(j[b+2],ankleTarget,lowBlend);
+    const reach=ankle.subtract(hip),length=reach.length();
+    if(length>2*L-.002)ankle=hip.add(reach.scale((2*L-.002)/length));
+    const hint=B.Vector3.Lerp(j[b+1],hip.add(rotate(V(0,-.14,.36),sideways)),lowBlend);
+    const mid=twoBoneMid(hip,ankle,hint,L,L);
+    j[b+1]=V(mid.x,mid.y,mid.z);j[b+2]=ankle;
+    const lowBoot=B.Quaternion.RotationYawPitchRoll(Math.asin(lateral)*.72,step.boot,0);
+    boot=B.Quaternion.Slerp(boot,lowBoot,lowBlend);
+   }
    feet.push(boot);
   }
   // The source's boot contact is maintained with a small common floor offset,
@@ -490,12 +505,13 @@ export class Field {
    const ankle=j[11+i*3],boot=feet[i];
    for(const z of [-.075,.18])sole=Math.min(sole,ankle.y+rotate(V(0,-.075,z),boot).y);
   }
-  const groundShift=clamp(-sole,-.085,.14)*(1-.72*airPose);
+  const groundShift=clamp(-sole,-.085*(1-lowBlend),.14)*(1-.72*airPose);
   pelvis.y+=groundShift;j[2].y+=groundShift;for(let i=9;i<15;i++)j[i].y+=groundShift;
   j[1]=pelvis.add(rotate(V(0,.47,0),bodyQ));
   j[0]=pelvis.add(rotate(V(.055*brace,.642-.044*brace+.009*breath,.005+.025*brace),bodyQ));
   // Preserve the continuous FF uniforms and two-handed carried prop.
-  const gun=c.gun,armSwing=(gait.arms[1]-gait.arms[0])*.5;
+  const armAngles=gait.arms.map((v,i)=>v+(low.arms[i]-v)*lowBlend);
+  const gun=c.gun,armSwing=(armAngles[1]-armAngles[0])*.5;
   const propPos=pelvis.add(rotate(V(.19+.10*carry+.024*armSwing*carry,.48-.28*carry-.19*loading.lower+.009*breath-.04*brake,.12-.075*carry),bodyQ));
   propPos.z-=.125*recoil;propPos.y-=.035*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
   const propTilt=springTo('propTilt',-q.pitch*c.weight+.38*carry+.60*loading.lower+.035*armSwing*carry+.08*brake);
@@ -522,7 +538,7 @@ export class Field {
    }
    const reach=j[b+2].subtract(j[b]),reachLen=reach.length();if(reachLen>.602)j[b+2]=j[b].add(reach.scale(.602/reachLen));
 
-   const hint=pelvis.add(rotate(V(sign*(.25+.055*brace),.14+.075*c.weight,i?-.075:.16),bodyQ.multiply(legQ(gait.arms[i]*.22*carry))));
+   const hint=pelvis.add(rotate(V(sign*(.25+.055*brace),.14+.075*c.weight,i?-.075:.16),bodyQ.multiply(legQ(armAngles[i]*.22*carry))));
    const m=twoBoneMid(j[b],j[b+2],hint,.31,.295);j[b+1]=V(m.x,m.y,m.z);
   }
   if(!c.j){c.j=j.map(v=>v.clone());c.vel=j.map(()=>V(0,0,0))}
