@@ -1,10 +1,10 @@
 import {CLASSES,equipment,classId} from './classes.js?v=18';
-import {Field} from './world.js?v=19';
-import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=18';
-import {opponentInView} from './presentation.js?v=18';
-import {FieldSound} from './ambience.js?v=18';
+import {Field} from './world.js?v=20';
+import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=20';
+import {opponentInView} from './presentation.js?v=20';
+import {FieldSound} from './ambience.js?v=20';
 import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=17';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=18';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=20';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;

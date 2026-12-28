@@ -13,7 +13,7 @@ export function coverContact(p,walls){
   const dx=x-clamp(x,-hx,hx),dz=z-clamp(z,-hz,hz),distance=Math.hypot(dx,dz);
   const limit=p.coverId===k?.72:.58;
   if(distance<.001||distance>limit)continue;
-  const depth=clamp((1.555-o.h)/.57)*clamp((1.50-speed)/.90);
+  const depth=clamp(o.type==='sandbag'?(1.49-o.h)/.62:(1.555-o.h)/.57)*clamp((1.50-speed)/.90);
   if(depth<.025)continue;
   // Prefer the nearest usable prop and hold a current surface at a seam.
   const score=distance-(p.coverId===k?.035:0);

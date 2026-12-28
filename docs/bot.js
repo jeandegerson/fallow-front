@@ -1,4 +1,4 @@
-import {avatarProfile} from './cover-pose.js?v=18';
+import {avatarProfile} from './cover-pose.js?v=20';
 // Fictional NPC behaviour for this particular game map.
 // All movement is passed through the same player input and collision code.
 import {NavGrid} from './nav.js?v=11';

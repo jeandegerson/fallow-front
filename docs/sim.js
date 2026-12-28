@@ -1,6 +1,6 @@
 import {equipment,classId,botClass,loadout} from './classes.js?v=18';
-import {BotBrains} from './bot.js?v=18';
-import {updateCoverPose,avatarProfile,coverLeanInput} from './cover-pose.js?v=18';
+import {BotBrains} from './bot.js?v=20';
+import {updateCoverPose,avatarProfile,coverLeanInput} from './cover-pose.js?v=20';
 // Shared game rules: browser practice and authoritative multiplayer server.
 export const WORLD={x:62,z:56};
 export const SPRINT_SPEED=5.8;
@@ -18,7 +18,7 @@ house(-13,-15,10,8);house(14,-16,10,9,true);house(-19,14,12,10,true);
 house(19,17,10,11);house(-35,-4,9,7,true);house(35,2,11,8);
 house(-35,35,12,8);house(34,-35,12,8,true);
 for(const [x,z,w,d,h] of [[-5,-30,7,.65,1.45],[7,31,8,.65,1.3],[-8,5,.65,6,1.2],[8,-4,.65,7,1.3],[-25,-27,7,.7,1.5],[24,28,7,.7,1.5],[-44,17,.7,10,1.5],[44,-17,.7,10,1.5],[-28,0,6,.7,1.15],[27,0,6,.7,1.15]])add(x,z,w,d,h,'wall');
-for(const [x,z,w,d] of [[0,0,3.7,1.6],[-7,20,3.5,1.2],[7,-21,3.5,1.2],[-24,-10,3.5,1.2],[24,10,3.5,1.2],[-5,-41,3,1],[5,41,3,1]])add(x,z,w,d,.86,'sandbag');
+for(const [x,z,w,d] of [[0,0,3.7,1.6],[-7,20,3.5,1.2],[7,-21,3.5,1.2],[-24,-10,3.5,1.2],[24,10,3.5,1.2],[-5,-41,3,1],[5,41,3,1]])add(x,z,w,d,1.10,'sandbag');
 for(const [x,z] of [[-3,-11],[4,12],[-25,23],[27,-27],[-43,-23],[43,23],[-16,36],[16,-36]]) add(x,z,1.25,1.3,1.2,'crate');
 export const HOUSES=[[-13,-15,10,8,false],[14,-16,10,9,true],[-19,14,12,10,true],[19,17,10,11,false],[-35,-4,9,7,true],[35,2,11,8,false],[-35,35,12,8,false],[34,-35,12,8,true]];
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));

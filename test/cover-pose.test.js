@@ -15,7 +15,7 @@ test('crouched avatar adapts to actual sandbag and crate heights, without moving
 });
 test('only nearby crouched avatars use contact pose; leaving the prop restores the normal posture',()=>{
  const p=player('p','P',0);Object.assign(p,{x:0,z:-1.18});sit(p);
- assert.ok(p.coverDepth>.95);
+ assert.ok(p.coverDepth>.60&&p.coverDepth<.68);
  p.input={crouch:true,yaw:0,mz:-1};for(let i=0;i<25;i++)move(p,1/30);
  assert.ok(p.z<-2);assert.ok(p.coverDepth<.04);assert.equal(coverContact(p,WALLS),null);
  p.input={crouch:true,yaw:0};for(let i=0;i<25;i++)move(p,1/30);
@@ -26,7 +26,7 @@ test('only nearby crouched avatars use contact pose; leaving the prop restores t
 test('server derives contact depth from position, and virtual scenery still governs visibility',()=>{
  const m=new Match('QA',()=>0),p=m.add('p','P',false,0),q=m.add('q','Q',false,1);
  Object.assign(p,{x:0,z:-1.18});m.input(p.id,{crouch:true,coverDepth:0,coverId:-99});for(let i=0;i<40;i++)m.tick(1/30);
- assert.ok(p.coverDepth>.95);
+ assert.ok(p.coverDepth>.60&&p.coverDepth<.68);
  const height=avatarProfile(p).head;
  // Fixtures operate entirely on this game's collidable geometry.
  Object.assign(q,{x:0,z:4,yaw:Math.PI});let r=cast(q,[p,q],Math.PI,Math.atan2(height-1.53,5.18));assert.equal(r.hit,null);
