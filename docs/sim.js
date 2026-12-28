@@ -1,8 +1,8 @@
-import {transportInput,fleet,drive,leave,hitCar,damage} from './jeep.js';
+import {transportInput,fleet,drive,leave,hitCar,damage} from './jeep.js?v=31';
 import {depots,withinSupply} from './supply.js';
 import {THROWABLE_COUNT,chargeFraction,newThrowable,advanceThrowable,virtualBlastHP} from './throwable-game.js?v=21';
 import {equipment,classId,botClass,loadout} from './classes.js?v=18';
-import {BotBrains} from './bot.js?v=30';
+import {BotBrains} from './bot.js?v=31';
 import {updateCoverPose,avatarProfile,coverLeanInput} from './cover-pose.js?v=28';
 // Shared game rules: browser practice and authoritative multiplayer server.
 export const WORLD={x:62,z:56};
@@ -24,6 +24,8 @@ for(const [x,z,w,d,h] of [[-5,-30,7,.65,1.45],[7,31,8,.65,1.3],[-8,5,.65,6,1.2],
 for(const [x,z,w,d] of [[0,0,3.7,1.6],[-7,20,3.5,1.2],[7,-21,3.5,1.2],[-24,-10,3.5,1.2],[24,10,3.5,1.2],[-5,-41,3,1],[5,41,3,1]])add(x,z,w,d,1.10,'sandbag');
 for(const [x,z] of [[-3,-11],[4,12],[-25,23],[27,-27],[-43,-23],[43,23],[-16,36],[16,-36]]) add(x,z,1.25,1.3,1.2,'crate');
 for(const a of depots)add(a.x,a.z,1.6,.94,.92,'crate');
+const drivingWalls=[...WALLS,...[-42,-21,0,21,42].map(z=>({x:6.6,z,w:.24,d:.24})),
+ {x:63,z:0,w:2,d:120},{x:-63,z:0,w:2,d:120},{x:0,z:57,w:130,d:2},{x:0,z:-57,w:130,d:2}];
 export const HOUSES=[[-13,-15,10,8,false],[14,-16,10,9,true],[-19,14,12,10,true],[19,17,10,11,false],[-35,-4,9,7,true],[35,2,11,8,false],[-35,35,12,8,false],[34,-35,12,8,true]];
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -127,7 +129,7 @@ export class Match {
  remove(id){this.unseat(id);this.players.delete(id);this.brains.reset(id)}
  input(id,i){let p=this.players.get(id);if(!p||!i||typeof i!=='object')return;const n=(v,low,high)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,low,high):0;p.input={ride:n(i.ride,0,1e12),light:n(i.light,0,1e12),mx:n(i.mx,-1,1),mz:n(i.mz,-1,1),yaw:n(i.yaw,-Math.PI*4,Math.PI*4),pitch:n(i.pitch,-.9,.9),heading:typeof i.heading==='number'?n(i.heading,-Math.PI*4,Math.PI*4):n(i.yaw,-Math.PI*4,Math.PI*4),heal:!!i.heal,slot:i.slot==='kit'?'kit':i.slot==='grenade'?'grenade':'rifle',throwing:!!i.throwing,throwToken:Number.isSafeInteger(i.throwToken)&&i.throwToken>0&&i.throwToken<=2147483647?i.throwToken:0,aim:!!i.aim,crouch:!!i.crouch,sprint:!!i.sprint,fire:!!i.fire,fireToken:Number.isSafeInteger(i.fireToken)&&i.fireToken>0&&i.fireToken<=2147483647?i.fireToken:0,reload:!!i.reload,jump:Number.isSafeInteger(i.jump)&&i.jump>0&&i.jump<=2147483647?i.jump:0}}
  tick(dt){this.clock+=dt;if(this.over){if(this.clock>=this.resetAt)this.restart();else return}
- drive(this,dt,blocked);this.round=Math.max(0,this.round-dt);
+ drive(this,dt,blocked,drivingWalls);this.round=Math.max(0,this.round-dt);
  for(let p of this.players.values()){
  if(!p.alive){if(this.clock>=p.respawnAt){Object.assign(p,spawn(p.team,Math.floor(this.rng()*5)),{hp:100,...medical(),alive:true,...loadout(p),grenadeCount:THROWABLE_COUNT,slot:'rifle',throwStart:null,throwCharge:0,nextFire:0,cycleUntil:0,reloadUntil:0,invuln:this.clock+2,pitch:0,input:{},moving:false,vx:0,vz:0,y:0,vy:0,coverDepth:0,coverRise:0,coverLean:0,coverLeanActive:false,coverNearby:false,coverId:-1,coverNX:0,coverNZ:0});this.brains.reset(p.id);this.events.push({type:'spawn',id:p.id})}continue}
  if(p.stunned>this.clock)continue;
@@ -175,8 +177,9 @@ export class Match {
  const damage=q.wounded?(fatal?40:20):(HIT_DAMAGE[r.region]||HIT_DAMAGE.chest);
  q.progress=0;q.healing=null;q.hp=Math.max(0,q.hp-damage);this.events.push({type:'hit',id:q.id,by:p.id,hp:q.hp,region:r.region,damage,point:[r.x,r.y,r.z]});
  if(!q.hp&&!q.wounded&&!fatal){
+ const fall={type:'wound',id:q.id,by:p.id,dx:r.dx,dz:r.dz,x:q.x,z:q.z,y:q.y,vx:q.vx,vz:q.vz,region:r.region,point:[r.x,r.y,r.z]};
  Object.assign(q,{wounded:true,hp:40,slot:'wounded',aim:false,crouch:false,sprint:false,vx:0,vz:0,reloadUntil:0,cycleUntil:0,throwStart:null,throwCharge:0,coverLean:0,coverRise:0,coverDepth:0,input:{}});
- this.brains.reset(q.id);this.events.push({type:'wound',id:q.id,by:p.id});
+ this.brains.reset(q.id);this.events.push(fall);
  }else if(q.hp===0){q.wounded=false;q.alive=false;q.moving=false;q.vx=q.vz=q.vy=0;q.deaths++;q.respawnAt=this.clock+4;p.kills++;this.score[p.team]++;this.events.push({type:'down',id:q.id,by:p.id,x:q.x,y:q.y||0,z:q.z,yaw:q.yaw,dx:r.dx,dz:r.dz})}}}
  }
  this.updateThrowables();for(const p of this.players.values())if(p.car!=null&&(!p.alive||p.wounded))this.unseat(p.id);

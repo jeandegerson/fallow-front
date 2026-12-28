@@ -1,5 +1,5 @@
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b)),distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
-export const fleet=()=>[0,1].map(id=>({id,x:id?-2:2,z:id?46:-46,yaw:id?Math.PI:0,v:0,turn:0,wheel:0,seats:[null,null,null,null],hp:100,lights:false,bump:0}));
+export const fleet=()=>[0,1].map(id=>({id,x:id?-2:2,z:id?46:-46,yaw:id?Math.PI:0,v:0,turn:0,slip:0,accel:0,yawRate:0,shockUntil:0,hitSide:0,wheel:0,seats:[null,null,null,null],hp:100,lights:false,bump:0}));
 export function point(j,x,z){
  const c=Math.cos(j.yaw),s=Math.sin(j.yaw);
  return {x:j.x+x*c+z*s,z:j.z-x*s+z*c};
@@ -66,7 +66,7 @@ function impact(m,j,p,driver,blocked){
  }else if(!friendly&&speed>=5){p.wounded=true;p.hp=40;p.slot='wounded';m.brains.reset(p.id)}
  m.events.push(e);
 }
-export function drive(m,dt,blocked){
+export function drive(m,dt,blocked,walls){
  for(const p of m.players.values()){
   const i=p.input||{};
   if(i.ride&&i.ride!==p.ride){
@@ -90,18 +90,7 @@ export function drive(m,dt,blocked){
   }
   const driver=m.players.get(j.seats[0]),i=driver?.input||{};
   if(i.light&&i.light!==driver.light){driver.light=i.light;j.lights=!j.lights}
-  const gas=i.mz||0;
-  j.turn+=((i.mx||0)-j.turn)*Math.min(1,dt*7);
-  const max=j.hp<35?6:13;
-  j.v=clamp(j.v+(gas?gas*(gas*j.v<0?14:6)*dt:-Math.sign(j.v)*Math.min(Math.abs(j.v),dt*(driver?3:10))),-5,max);
-  j.bump*=Math.exp(-dt*6);
-  const next={...j,yaw:j.yaw+j.turn*clamp(j.v*.33,-1.65,1.65)*dt};
-  Object.assign(next,point(next,0,j.v*dt));
-  const other=m.cars[1-j.id];
-  if([-1,0,1].some(k=>{const q=point(next,0,k);return blocked(q.x,q.z,.89)||[-1,0,1].some(h=>distance(q,point(other,0,h))<1.79)})){
-   if(Math.abs(j.v)>6){damage(m,j,12,blocked);j.bump=1}
-   j.v=0;
-  }else{j.x=next.x;j.z=next.z;j.yaw=next.yaw;j.wheel+=j.v*dt/.39}
+  if(j.hp)integrate(m,j,dt,i,driver,blocked,[...walls,m.cars[1-j.id]]);
   for(const p of m.players.values()){
    if(!p.alive)continue;
    if(p.car===j.id){
@@ -140,4 +129,75 @@ export function transportInput(m,p,blocked){
   for(let k=1;k<12;k++)if(blocked(p.x+(j.x-p.x)*k/12,p.z+(j.z-p.z)*k/12))return;
   return {yaw:Math.atan2(j.x-p.x,j.z-p.z),pitch:0,mx:0,mz:1};
  }
+}
+// Separating axes of both oriented footprints. Normal points out of the obstacle.
+export function contact(a,b){
+ const dx=a.x-b.x,dz=a.z-b.z,w=b.w?b.w/2:.93,l=b.d?b.d/2:1.88;
+ if(Math.abs(dx)>w+4||Math.abs(dz)>l+4)return null;
+ const c=Math.cos(a.yaw),s=Math.sin(a.yaw),u=Math.cos(b.yaw||0),v=Math.sin(b.yaw||0);
+ let depth=Infinity,nx,nz;
+ for(const [x,z] of [[c,-s],[s,c],[u,-v],[v,u]]){
+  const d=x*dx+z*dz;
+  const overlap=.93*Math.abs(c*x-s*z)+1.88*Math.abs(s*x+c*z)+w*Math.abs(u*x-v*z)+l*Math.abs(v*x+u*z)-Math.abs(d);
+  if(overlap<=0)return null;
+  if(overlap<depth){depth=overlap;nx=x*Math.sign(d||1);nz=z*Math.sign(d||1)}
+ }
+ return {depth,nx,nz};
+}
+export function integrate(m,j,dt,i,driver,blocked,walls){
+ const gas=i.mz||0,start=j.v,speed=Math.abs(start);
+ const road=Math.abs(j.x)<4.4||Math.abs(j.z)<3.25;
+ const grip=road?1:.76,cap=j.hp<35?6:road?14:11;
+ const wanted=(i.mx||0)/(1+speed*.042);
+ j.turn+=(wanted-j.turn)*(1-Math.exp(-dt*(wanted?6.8:10)));
+ const braking=gas*start<0;
+ const drag=driver?(road?1.15:2.15)+speed*speed*.008:10;
+ const limit=gas<0?5:cap;
+ if(braking||Math.abs(gas)<.045||speed>limit+.1){
+  j.v-=Math.sign(start)*Math.min(speed,dt*(braking?13*grip:drag));
+ }else j.v=clamp(start+dt*gas*grip*(6.3-3.5*Math.min(1,speed/limit)),-5,cap);
+ const omega=j.v*Math.tan(.54*j.turn)/2.21;
+ j.yawRate=(j.yawRate||0)+(omega-(j.yawRate||0))*(1-Math.exp(-dt*10*grip));
+ if(Math.abs(j.v)<.1)j.yawRate=0;
+ j.slip=((j.slip||0)-j.v*j.yawRate*dt)*Math.exp(-dt*10*grip);
+ j.bump*=Math.exp(-dt*6);
+ const pieces=Math.max(1,Math.ceil(dt*(Math.abs(j.v)+Math.abs(j.slip)+2*Math.abs(j.yawRate))/.19));
+ const h=dt/pieces,other=m.cars[1-j.id];
+ for(let n=0;n<pieces;n++){
+  const angle=j.yaw+j.yawRate*h,c=Math.cos(angle),s=Math.sin(angle);
+  const vx=s*j.v+c*j.slip,vz=c*j.v-s*j.slip;
+  const q={x:j.x+vx*h,z:j.z+vz*h,yaw:angle};
+  let collision=false;
+  for(const o of walls){
+   const hit=contact(q,o);if(!hit)continue;
+   collision=true;
+   const {depth,nx,nz}=hit;
+   q.x+=nx*(depth+.001);q.z+=nz*(depth+.001);
+   const car=o===other;
+   const rel=car?other.v*(nx*Math.sin(other.yaw)+nz*Math.cos(other.yaw)):0;
+   const closing=Math.max(0,rel-vx*nx-vz*nz);
+   const normal=nx*s+nz*c,side=nx*c-nz*s;
+   const impulse=closing*(car&&other.hp?.62:1.09);
+   j.v+=normal*impulse;j.slip+=side*impulse;
+   j.yawRate*=.28;
+   if(car&&other.hp){
+    other.v-=impulse*(nx*Math.sin(other.yaw)+nz*Math.cos(other.yaw));
+    other.slip=(other.slip||0)-impulse*(nx*Math.cos(other.yaw)-nz*Math.sin(other.yaw));
+   }
+   if(closing>1&&!(j.shockUntil>m.clock)){
+    j.bump=Math.min(1,closing/9);j.shockUntil=m.clock+.26;j.hitSide=side;
+    m.events.push({type:'crash',x:j.x,z:j.z,strength:j.bump});
+    if(car){other.bump=j.bump;other.shockUntil=j.shockUntil}
+    if(closing>5){
+     const loss=Math.min(55,Math.round((closing-4)*3.5));
+     damage(m,j,loss,blocked);if(car)damage(m,other,loss,blocked);
+    }
+   }
+  }
+  if(collision&&walls.some(o=>contact(q,o))){j.v=j.slip=j.yawRate=0;break}
+  j.wheel+=((q.x-j.x)*s+(q.z-j.z)*c)/.39;
+  j.x=q.x;j.z=q.z;j.yaw=q.yaw;
+  if(!j.hp){j.slip=j.v=0;break}
+ }
+ j.accel=clamp((j.v-start)/dt,-16,10);
 }

@@ -1,13 +1,13 @@
-import {nearby,seat as carSeat} from './jeep.js';
-import {motors,silence} from './motor.js';
+import {nearby,seat as carSeat} from './jeep.js?v=31';
+import {motors,silence} from './motor.js?v=31';
 import {depots} from './supply.js';
 import {CLASSES,equipment,classId} from './classes.js?v=18';
-import {Field} from './world.js?v=30';
-import {patient,Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=30';
-import {opponentInView} from './presentation.js?v=30';
-import {FieldSound} from './ambience.js?v=30';
+import {Field} from './world.js?v=31';
+import {patient,Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=31';
+import {opponentInView} from './presentation.js?v=31';
+import {FieldSound} from './ambience.js?v=31';
 import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=17';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=30';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=31';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -190,7 +190,13 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state
  else if(e.type==='hit'){const victim=incoming.get(e.id)||players.get(e.id);field.hit(e,incoming.get(e.by)||players.get(e.by),victim);if(victim){const d=Math.hypot(victim.x-viewPlayer.x,victim.z-viewPlayer.z);if(!ambience?.cue('thump',.31*Math.max(0,1-d/24),0,.84))impactSound(.15*Math.max(0,1-d/24))}if(e.by===selfId){$('hitmarker').dataset.region=e.region||'chest';$('hitmarker').style.opacity=1;setTimeout(()=>$('hitmarker').style.opacity=0,100);clickSound()}if(e.id===selfId){$('damage').style.opacity=.65;setTimeout(()=>$('damage').style.opacity=0,160)}}
  else if(e.type==='resupply'&&e.id===selfId)toast('Ammunition replenished');
  else if(e.type==='revive'&&(e.id===selfId||e.by===selfId))toast(e.id===selfId?'Back on your feet':'Ally treated');
- else if(e.type==='wound'&&e.id===selfId)toast('Wounded · Crawl to safety and wait for aid');
+ else if(e.type==='wound'){
+  field.ragdoll(e,incoming.get(e.id)?.team||0);
+  if(e.id===selfId)toast('Wounded · Crawl to safety and wait for aid');
+ }else if(e.type==='crash'){
+  const d=Math.hypot(e.x-viewPlayer.x,e.z-viewPlayer.z);
+  if(d<28)ambience?.recording('shot',e.strength*.46*(1-d/28),0,0,.34);
+ }
  else if(e.type==='impact')field.ragdoll(e,incoming.get(e.id)?.team||0);
  else if(e.type==='down'){let target=incoming.get(e.id)||players.get(e.id),killer=incoming.get(e.by)||players.get(e.by);field.ragdoll(e,target?.team||0);feed(killer?.name||'Soldier',target?.name||'Soldier');}
  else if(e.type==='reload'){/* recorded Foley is synchronized by the actor animation */}
@@ -331,6 +337,8 @@ if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=n
  for(let q of players.values()){if(q.stunned>visualClock)continue;let visual=q.id===selfId?{...viewPlayer,slot,throwCharge:slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1):0,yaw,pitch,aim,visualReady:awareness,crouch,moving:p.alive&&!paused&&Math.hypot(viewPlayer.vx||0,viewPlayer.vz||0)>.12,sprint:viewPlayer.sprint,visualClock}:{...q,visualClock};if(q.car!=null&&field.motors?.[q.car]){
   const root=field.motors[q.car].root;
   Object.assign(visual,carSeat({x:root.position.x,z:root.position.z,yaw:root.rotation.y},q.seat));
+  const body=field.motors[q.car].body;
+  visual.y=.12+body.position.y+(q.seat%2?.4:-.4)*body.rotation.z-(q.seat<2?.12:-.86)*body.rotation.x;
   if(q.seat===0)visual.yaw=root.rotation.y;
  }if(touch&&q.id!==selfId&&Math.hypot(q.x-p.x,q.z-p.z)>22){
  const ch=field.characters.get(q.id)

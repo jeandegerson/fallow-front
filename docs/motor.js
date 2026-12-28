@@ -54,9 +54,31 @@ export function motors(f,cars,dt,p,ctx,muted){
   root.setEnabled(true);o.started=true;
   root.position.x+=(j.x-root.position.x)*k;root.position.z+=(j.z-root.position.z)*k;
   root.rotation.y+=(j.yaw-root.rotation.y)*k;
-  body.position.y=j.bump*.14+Math.sin(j.wheel*1.8)*Math.abs(j.v)*.002;
-  body.rotation.z=-j.turn*j.v*.006;body.rotation.x=-j.bump*.095;
-  for(const a of wheels){a.rotation.x=j.wheel;if(a.position.z>0)a.rotation.y=j.turn*.48}
+  // Damped chassis and four independent contact heights with travel-based phase.
+  const suspension=(key,target,rate)=>{
+   const state=o[key]??={x:0,v:0};
+   const steps=Math.ceil(dt/.012)||1,h=dt/steps;
+   for(let n=0;n<steps;n++){
+    state.v+=(rate*rate*(target-state.x)-1.25*rate*state.v)*h;
+    state.x+=state.v*h;
+   }
+   return state.x;
+  };
+  o.spin=(o.spin??j.wheel)+(j.wheel-(o.spin??j.wheel))*k;
+  o.speed=(o.speed||0)+(Math.abs(j.v)-(o.speed||0))*k;
+  const rough=(Math.abs(j.x)<4.4||Math.abs(j.z)<3.25?.012:.036)*Math.min(1,o.speed/4);
+  let roll=0,heave=0,pitch=0;
+  for(const a of wheels){
+   const side=Math.sign(a.position.x),front=Math.sign(a.position.z),phase=o.spin*.39+a.position.z;
+   const y=rough*(Math.sin(phase*3.2+side*.7)+.46*Math.sin(phase*6.7+side));
+   heave+=y;roll+=side*y;pitch-=front*y;
+   a.position.y=.39+y;
+   a.rotation.x=o.spin;
+   if(front>0)a.rotation.y+=(j.turn*.54*(1+.1*side*j.turn)-a.rotation.y)*k;
+  }
+  body.position.y=suspension('bounce',heave*.25+j.bump*.088,23);
+  body.rotation.z=suspension('roll',roll*.27+j.yawRate*j.v*.005+j.bump*j.hitSide*.075,13);
+  body.rotation.x=suspension('pitch',pitch*.22-j.accel*.006+j.bump*.065,16);
   if(lamp.isEnabled()!==j.lights)lamp.setEnabled(j.lights);
   lamp.intensity=3;
   if(o.hp!==j.hp){paint.diffuseColor=B.Color3.FromHexString(j.id?'#807a60':'#535b39').scale(.22+.0078*j.hp);o.hp=j.hp}
@@ -75,7 +97,7 @@ export function motors(f,cars,dt,p,ctx,muted){
   }
   if(o.gain){
    o.gain.gain.setTargetAtTime(!muted&&j.seats[0]?.1*Math.max(0,1-d/30):0,ctx.currentTime,.08);
-   o.notes.forEach((a,i)=>a.frequency.setTargetAtTime((i?1.51:1)*(36+Math.abs(j.v)*5+j.bump*9),ctx.currentTime,.08));
+   o.notes.forEach((a,i)=>a.frequency.setTargetAtTime((i?1.51:1)*(34+o.speed*4.7+Math.max(0,j.accel)*1.7+j.bump*9),ctx.currentTime,.08));
   }
  }
 }

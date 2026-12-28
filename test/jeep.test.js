@@ -41,3 +41,22 @@ test('CPU passenger boards and exits',()=>{
  const {m,j,run,p}=setup();const b=m.add('bot','B',true,0);b.x=4;b.z=-46;run(2);assert.equal(b.seat,1);
  m.input(p.id,{ride:2});run(2);assert.equal(b.car,null)
 })
+import {contact,integrate} from '../docs/jeep.js';
+test('angled scrape preserves travel along wall, direct impact rebounds',()=>{
+ const wall={x:0,z:0,w:1,d:40};
+ for(const angle of [.26,Math.PI/2]){
+  const {m,j,p}=setup();
+  Object.assign(j,{x:-2.6,z:0,yaw:angle,v:11});
+  for(let n=0;n<14;n++){
+   integrate(m,j,.033,{},p,blocked,[wall]);m.clock+=.033;
+   assert.equal(contact(j,wall),null)
+  }
+  if(angle<1){assert.ok(j.z>3);assert.equal(j.hp,100)}
+  else{assert.ok(j.hp<100);assert.ok(j.v<=0)}
+ }
+});
+test('opposing jeeps do not pass through one another',()=>{
+ const {m,j,run}=setup(),k=m.cars[1];
+ Object.assign(j,{x:0,z:-36,v:12});Object.assign(k,{x:0,z:-31,v:12});
+ run(6);assert.ok(j.z<k.z&&j.hp<100&&k.hp<100);assert.equal(contact(j,k),null)
+});

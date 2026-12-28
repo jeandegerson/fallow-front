@@ -1,9 +1,9 @@
 import {faceGeometry,facePixels,shoulderSide} from './human-art.js?v=20';
 import {equipment} from './classes.js?v=18';
 import {avatarProfile} from './cover-pose.js?v=28';
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=30';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=31';
 import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=17';
-import {blendPose,spring,twoBoneMid} from './presentation.js?v=30';
+import {blendPose,spring,twoBoneMid} from './presentation.js?v=31';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
 import {crouchGait} from './crouch-gait.js?v=14';
@@ -775,9 +775,23 @@ export class Field {
    }
    gun.position.y-=.15*sit;
   }
+  // The live rig keeps ownership during a wound. Blend simulated world joints
+  // back to the moving crawl targets instead of spawning a second body.
+  let fallWeight=0;
+  if(c.fall&&q.wounded){
+   const u=clamp((c.fall.age-.50)/.62,0,1);
+   fallWeight=1-u*u*(3-2*u);
+   const ca=Math.cos(root.rotation.y),sa=Math.sin(root.rotation.y);
+   for(let i=0;i<15;i++){
+    const r=c.fall.joints[i].p,x=r.x-root.position.x,z=r.z-root.position.z;
+    j[i]=B.Vector3.Lerp(j[i],V(x*ca-z*sa,r.y-root.position.y,x*sa+z*ca),fallWeight);
+   }
+  }
   if(!c.j){c.j=j.map(v=>v.clone());c.vel=j.map(()=>V(0,0,0))}
   for(let i=0;i<15;i++){c.vel[i].copyFrom(j[i].subtract(c.j[i]).scale(1/dt));c.j[i].copyFrom(j[i])}
-  this.skin(c,c.j);c.body.rotationQuaternion=upperQ;
+  this.skin(c,c.j);
+  const fallRot=fallWeight?[c.body,c.head,...c.boots].map(part=>part.rotationQuaternion):null;
+  c.body.rotationQuaternion=upperQ;
   c.medical.setEnabled(kit&&q.kits>0);if(kit)c.medical.position.copyFrom(j[5].add(j[8]).scale(.5));
   gun.setEnabled(q.seat!==0&&!grenadeSlot&&!kit&&!q.wounded);c.grenade.setEnabled(grenadeSlot&&!q.wounded&&(q.grenadeCount??0)>0&&c.throwMotion<=0);c.grenade.position.copyFrom(j[8]);c.grenade.rotationQuaternion=c.hands[1].rotationQuaternion;
 
@@ -787,6 +801,7 @@ export class Field {
    c.body.rotationQuaternion=B.Quaternion.Slerp(upperQ,B.Quaternion.RotationAxis(B.Axis.X,1.35),c.prone);
    c.head.rotationQuaternion=B.Quaternion.Slerp(c.head.rotationQuaternion,B.Quaternion.RotationAxis(B.Axis.X,.43),c.prone);
   }
+  if(fallRot)[c.body,c.head,...c.boots].forEach((part,i)=>{part.rotationQuaternion=B.Quaternion.Slerp(part.rotationQuaternion,fallRot[i],fallWeight)});
   c.vx=dx/dt;c.vz=dz/dt;
  }
  hit(e,source,target){
@@ -829,9 +844,20 @@ export class Field {
  remove(id){this.lastVisualShot?.delete(id);let ch=this.characters.get(id);if(ch){this.clearRig(ch);this.characters.delete(id)}}
  ragdoll(e,team){
   const ch=this.characters.get(e.id);if(!ch?.j)return
-  this.characters.delete(e.id);ch.medical.setEnabled(false);ch.gun.setEnabled(false);ch.grenade.setEnabled(false)
+  const wound=e.type==='wound';
+  if(ch.fall){this.ragdolls=this.ragdolls.filter(r=>r!==ch.fall);ch.fall=null}
+  if(!wound)this.characters.delete(e.id);
+  ch.medical.setEnabled(false);ch.gun.setEnabled(false);ch.grenade.setEnabled(false)
   const a=ch.root.rotation.y,cos=Math.cos(a),sin=Math.sin(a)
   const joints=ch.j.map((v,i)=>{let p=V(e.x+v.x*cos+v.z*sin,v.y+(e.y||0),e.z-v.x*sin+v.z*cos),u=ch.vel[i]
+   if(wound){
+    const side=(e.point[0]-e.x)*cos-(e.point[2]-e.z)*sin;
+    const local=1/(1+6*B.Vector3.DistanceSquared(p,V(...e.point)));
+    const twist=clamp(side*2,-.65,.65)*(i<2?1:-.32);
+    const impulse=(i<2?1.48:i<9?.86:.19)+local*1.27;
+    const velocity=V(e.vx*.28+e.dx*impulse+e.dz*twist,clamp(u.y*.22,-.8,.4)-.16-local*.46,e.vz*.28+e.dz*impulse-e.dx*twist);
+    return {p,old:p.subtract(velocity.scale(1/60))};
+   }
    return {p,old:p.subtract(V(ch.vx+u.x*cos+u.z*sin+e.dx*(e.impact?e.impact*(i<3?.52:.31):e.blast?5:i===0?3.5:i<3?3.1:1.2),u.y+(e.impact?e.impact*(i<3?.32:.14):e.blast?3.8:.32),ch.vz-u.x*sin+u.z*cos+e.dz*(e.impact?e.impact*(i<3?.52:.31):e.blast?5:i===0?3.5:i<3?3.1:1.2)).scale(1/60))}})
   let links=[[0,1],[1,2],[1,3],[1,6],[3,6],[2,9],[2,12],[9,12],[3,9],[6,12],[3,2],[6,2],[0,3],[0,6],...ch.links.map(l=>[l.a,l.b])].map(([a,b])=>({a,b,length:B.Vector3.Distance(joints[a].p,joints[b].p)}))
   if(e.fragment){
@@ -840,11 +866,13 @@ export class Field {
    links=links.filter(l=>set.has(l.a)===set.has(l.b));
    for(const i of detached){const j=joints[i];j.old.x-=.055*(e.dx<0?-1:1);j.old.y-=.045;}
   }
-  ch.root.position.y=0;this.ragdolls.push({temporary:e.type==="impact",carId:e.carId,joints,links,ch,near:WALLS.filter(o=>Math.abs(o.x-e.x)<o.w/2+7&&Math.abs(o.z-e.z)<o.d/2+7),age:0,cos,sin,acc:0,landed:false})
+  if(!wound)ch.root.position.y=0;
+  this.ragdolls.push({wound,temporary:e.type==="impact",carId:e.carId,joints,links,ch,near:WALLS.filter(o=>Math.abs(o.x-e.x)<o.w/2+7&&Math.abs(o.z-e.z)<o.d/2+7),age:0,cos,sin,acc:0,landed:false})
+  if(wound)ch.fall=this.ragdolls.at(-1);
   while(this.ragdolls.length>(this.mobile?4:7))this.disposeRag(this.ragdolls.shift())
  }
  clearRig(ch){const mats=new Set(ch.root.getChildMeshes().map(m=>m.material).filter(m=>m instanceof B.MultiMaterial));ch.root.dispose();for(const mat of mats)mat.dispose(false,false,false)}
- disposeRag(r){this.clearRig(r.ch)}
+ disposeRag(r){if(r.wound){if(r.ch.fall===r)r.ch.fall=null;return}this.clearRig(r.ch)}
  stepRags(dt){
   const floor=i=>i===1?.22:i===0?.16:i===2?.17:.075;
   for(const r of this.ragdolls){
@@ -886,9 +914,10 @@ export class Field {
     }
    }
    const {ch,cos,sin}=r;
+   if(r.wound)continue;
    this.skin(ch,r.joints.map(({p})=>{const x=p.x-ch.root.position.x,z=p.z-ch.root.position.z;return V(x*cos-z*sin,p.y,x*sin+z*cos)}));
   }
-  this.ragdolls=this.ragdolls.filter(r=>{if(r.age<(r.temporary?1.45:15))return true;this.disposeRag(r);return false});
+  this.ragdolls=this.ragdolls.filter(r=>{if(r.age<(r.wound?1.15:r.temporary?1.45:15))return true;this.disposeRag(r);return false});
  }
  tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62;const motion=actor.motion??(actor.motion={});const shock=motion.shock??(motion.shock={x:0,v:0});shock.v=Math.min(25,shock.v+23*actor.w.recoil);shock.x=Math.min(1.25,shock.x+.68*actor.w.recoil)};let a=V(...e.from),b=V(...e.to);this.lastVisualShot.set(e.id,b.clone());
  if(actor){
@@ -923,7 +952,12 @@ export class Field {
  if(this.kickAge>.32)this.recoil=0;
  this.jumpEye=(this.jumpEye||0)+((p.y||0)-(this.jumpEye||0))*(1-Math.exp(-dt*23));
  let height=this.eye+this.jumpEye,dist=3.82-1.64*this.zoom,side=shoulderSide(.74-.25*this.zoom,clamp(p.coverLean||0,-1,1));
- if(p.seat===0){height=2.2;dist=6.3;side=0}
+ if(p.seat===0){
+  const truck=this.motors?.[p.car],speed=truck?.speed||0;
+  height=2.24+(truck?.body.position.y||0)*.38;
+  dist=6.1+speed*.089;side=0;
+  pitch+=(truck?.body.rotation.x||0)*.19;
+ }
  const scoped=p.slot!=='grenade'&&equipment(p).scope&&aim&&p.alive;this.scopeTime=(this.scopeTime||0)+dt;const sway=scoped?(.0015+.001*Math.min(2,Math.hypot(p.vx||0,p.vz||0)))*(p.crouch?.64:1):0;this.swayYaw=Math.sin(this.scopeTime*1.7)*sway;this.swayPitch=Math.cos(this.scopeTime*1.3)*sway;
  const ap=avatarProfile({...p,yaw});let pivot=V(p.x+ap.headX,height,p.z+ap.headZ),dir=V(Math.sin(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch),Math.sin(pitch+this.swayPitch),Math.cos(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
  let target=pivot.subtract(dir.scale(dist)).add(right.scale(side)).add(V(0,.21-.15*this.zoom,0));
