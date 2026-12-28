@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Match,blocked} from '../docs/sim.js';
+import {damage} from '../docs/jeep.js';
+function setup(){
+ const m=new Match('jeeps'),j=m.cars[0];
+ const run=n=>{for(let k=0;k<n;k++)m.tick(1/30)};
+ const p=m.add('driver','Driver',false,0);
+ m.input(p.id,{ride:1});run(1);assert.equal(p.seat,0);
+ return {m,j,run,p}
+}
+test('two cars, four seats, driver cannot fire, passenger can, no duplicate boarding',()=>{
+ const {m,j,run,p}=setup();
+ assert.equal(m.snapshot().cars.length,2);
+ for(let i=1;i<=4;i++){
+  const a=m.add('p'+i,'P',false,0);
+  Object.assign(a,{x:4,z:-46});m.input(a.id,{ride:1});run(1);
+  assert.equal(a.seat,i===4?undefined:i)
+ }
+ m.input('p1',{fire:true});m.input(p.id,{ride:1,mz:1,light:1,fire:true});run(12);
+ assert.ok(j.lights&&j.z>-46&&p.ammo===8&&m.players.get('p1').ammo===7);
+ m.input(p.id,{ride:2});run(1);assert.equal(p.car,0);
+ run(35);m.input(p.id,{ride:3});run(1);assert.equal(p.car,null);
+ m.remove('p1');assert.equal(j.seats[1],null);m.restart();assert.equal(m.cars.length,2);assert.ok(m.cars.every(c=>!c.seats.some(Boolean)))
+});
+test('steering, reverse, collision, damage and replacement',()=>{
+ const {m,p,j,run}=setup();
+ m.input(p.id,{mz:-1,mx:1});run(15);assert.ok(j.z<-46&&j.yaw<0);
+ Object.assign(j,{x:-5,z:-44,yaw:0,v:11,turn:0});m.input(p.id,{mz:1});run(10);
+ assert.ok(j.z<-43&&j.hp<100);
+ damage(m,j,100,blocked);assert.equal(p.car,null);assert.equal(j.hp,0);
+ m.clock+=91;run(1);assert.equal(j.hp,100);assert.equal(m.cars.length,2);
+});
+for(const speed of [4,7,12])test('impact at '+speed,()=>{
+ const {m,j,run,p}=setup();
+ const q=m.add('q','Other',false,1);Object.assign(q,{x:2,z:-43.9,invuln:0});j.v=speed;
+ run(1);assert.ok(q.stunned>m.clock);
+ assert.equal(q.wounded,speed===7);assert.equal(q.alive,speed<10);assert.equal(p.kills,speed>=10?1:0)
+});
+test('CPU passenger boards and exits',()=>{
+ const {m,j,run,p}=setup();const b=m.add('bot','B',true,0);b.x=4;b.z=-46;run(2);assert.equal(b.seat,1);
+ m.input(p.id,{ride:2});run(2);assert.equal(b.car,null)
+})

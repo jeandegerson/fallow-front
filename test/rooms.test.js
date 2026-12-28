@@ -30,6 +30,12 @@ test('private rooms, shared state, brief inputs and disconnects',{timeout:8000},
  const guest=await b.join(false,'sniper');
  assert.equal(guest.team,1);
  assert.deepEqual(guest.state.players.map(p=>p.classId),['assault','sniper']);
+ const boarded=b.wait(m=>m.cars?.[0].seats[0]===host.id);
+ a.input({ride:1});await boarded;
+ const driven=b.wait(m=>m.cars?.[0].z>-45.95);
+ a.input({ride:1,mz:1});await driven;
+ a.input({ride:1});await b.wait(m=>m.cars?.[0].v===0);
+ a.input({ride:2});await b.wait(m=>m.cars?.[0].seats[0]===null);
  const seen=b.wait(m=>m.players?.some(p=>p.id===host.id&&p.ammo===19));
  a.input({fire:true,fireToken:1});a.input({});
  await seen;

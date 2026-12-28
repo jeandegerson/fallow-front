@@ -23,7 +23,7 @@ const server=http.createServer(async(req,res)=>{
   });
   res.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}).end(JSON.stringify(list));return;
  }
- if(path==='/health'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,rooms:rooms.size,players:clients.size,build:29}));return}
+ if(path==='/health'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,rooms:rooms.size,players:clients.size,build:30}));return}
  const name=path==='/'?'index.html':path.slice(1);
  if(!/^[a-zA-Z0-9_.-]+$/.test(name)){res.writeHead(404).end();return}
  try{let b=await readFile(resolve(root,name));res.writeHead(200,{'Content-Type':types[extname(name)]||'application/octet-stream','X-Content-Type-Options':'nosniff'}).end(b)}catch{res.writeHead(404).end('Not found')}
@@ -34,7 +34,7 @@ const send=(ws,d)=>{if(ws.readyState===WebSocket.OPEN&&ws.bufferedAmount<65536)w
 const sessions=new Map(), grace=600000;
 function park(c){
  if(!c.room||!c.token||c.until)return;
- c.until=Date.now()+grace;
+ c.room.unseat(c.id);c.until=Date.now()+grace;
  c.pending=null;c.releaseFire=false;
  const p=c.room.players.get(c.id);
  if(p)p.input={yaw:p.yaw,pitch:p.pitch};

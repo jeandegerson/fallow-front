@@ -1,9 +1,9 @@
 import {faceGeometry,facePixels,shoulderSide} from './human-art.js?v=20';
 import {equipment} from './classes.js?v=18';
 import {avatarProfile} from './cover-pose.js?v=28';
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=29';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=30';
 import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=17';
-import {blendPose,spring,twoBoneMid} from './presentation.js?v=29';
+import {blendPose,spring,twoBoneMid} from './presentation.js?v=30';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
 import {crouchGait} from './crouch-gait.js?v=14';
@@ -519,10 +519,13 @@ export class Field {
   if(!c.init||Math.hypot(q.x-root.position.x,q.z-root.position.z)>3){
    root.position.set(q.x,q.y||0,q.z);root.rotation.y=q.yaw;c.init=true;c.j=null;c.motion={};c.gait={phase:0,stride:0};c.speed=0;c.pace=0;c.travelYaw=q.yaw;c.lastVX=0;c.lastVZ=0;
   }
-  const dx=(q.x-root.position.x)*f,dz=(q.z-root.position.z)*f,dist=Math.hypot(dx,dz);
+  if((q.car!=null)!==!!c.riding){c.riding=q.car!=null;c.transfer=.32}
+  c.transfer=Math.max(0,(c.transfer||0)-dt);
+  const follow=c.transfer?blend(10):q.car!=null?1:f;
+  const dx=(q.x-root.position.x)*follow,dz=(q.z-root.position.z)*follow,dist=Math.hypot(dx,dz);
   root.position.x+=dx;root.position.z+=dz;root.position.y+=((q.y||0)-root.position.y)*(local?1:blend(22));
   // Match The Coming World's smooth gait envelope and independent heading.
-  const priorSpeed=c.speed||0,rawSpeed=Math.min(SPRINT_SPEED,dist/dt);
+  const priorSpeed=c.speed||0,rawSpeed=q.car!=null?0:Math.min(SPRINT_SPEED,dist/dt);
   const speed=c.speed=blendPose(priorSpeed,rawSpeed,dt,18,18);
   const stop=c.motion.stop??(c.motion.stop={x:0,v:0,latch:false,peak:0});
   stop.peak=Math.max(rawSpeed,stop.peak*Math.exp(-dt*1.25));
@@ -547,7 +550,8 @@ export class Field {
   if(dist>.001&&speed>.10)c.travelYaw=Math.atan2(dx,dz);
   // When relaxed, turn the character toward travel, like The Coming World.
   // Ready/aim animations turn back toward the camera; inputs and camera stay untouched.
-  const active=!!q.aim||(!lowDash&&!!q.visualReady)||c.ready>0||c.load>.2;
+  if(c.transfer)root.position.y=(q.y||0)+.22*Math.sin(c.transfer*Math.PI/.32);
+  const active=q.car!=null||!!q.aim||(!lowDash&&!!q.visualReady)||c.ready>0||c.load>.2;
   const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
   const desired=(speed>.12&&!active)?c.travelYaw:q.yaw;
   root.rotation.y+=angleDiff(desired,root.rotation.y)*blend(active?18:12);
@@ -755,11 +759,27 @@ export class Field {
    }
    for(let i=0;i<15;i++)j[i]=B.Vector3.Lerp(j[i],low[i],c.prone);
   }
+  c.sitting=blendPose(c.sitting||0,Number(q.car!=null),dt,11,9);
+  if(c.sitting>.001){
+   const sit=c.sitting;
+   for(let n=0;n<9;n++)j[n].y-=.15*sit;
+   for(const side of [-1,1]){
+    const k=side<0?9:12;
+    j[k]=B.Vector3.Lerp(j[k],V(.12*side,.63,0),sit);
+    j[k+1]=B.Vector3.Lerp(j[k+1],V(.15*side,.66,.36),sit);
+    j[k+2]=B.Vector3.Lerp(j[k+2],V(.16*side,.38,.44),sit);
+    if(q.seat===0){
+     const a=side<0?3:6;
+     j[a+1]=V(.27*side,.88,.14);j[a+2]=V(.17*side,1.05,.31);
+    }
+   }
+   gun.position.y-=.15*sit;
+  }
   if(!c.j){c.j=j.map(v=>v.clone());c.vel=j.map(()=>V(0,0,0))}
   for(let i=0;i<15;i++){c.vel[i].copyFrom(j[i].subtract(c.j[i]).scale(1/dt));c.j[i].copyFrom(j[i])}
   this.skin(c,c.j);c.body.rotationQuaternion=upperQ;
   c.medical.setEnabled(kit&&q.kits>0);if(kit)c.medical.position.copyFrom(j[5].add(j[8]).scale(.5));
-  gun.setEnabled(!grenadeSlot&&!kit&&!q.wounded);c.grenade.setEnabled(grenadeSlot&&!q.wounded&&(q.grenadeCount??0)>0&&c.throwMotion<=0);c.grenade.position.copyFrom(j[8]);c.grenade.rotationQuaternion=c.hands[1].rotationQuaternion;
+  gun.setEnabled(q.seat!==0&&!grenadeSlot&&!kit&&!q.wounded);c.grenade.setEnabled(grenadeSlot&&!q.wounded&&(q.grenadeCount??0)>0&&c.throwMotion<=0);c.grenade.position.copyFrom(j[8]);c.grenade.rotationQuaternion=c.hands[1].rotationQuaternion;
 
   c.head.rotationQuaternion=upperQ.multiply(B.Quaternion.RotationYawPitchRoll(-.08*localHitX*flinch,-q.pitch*.38-bodyPitch*(.20+.73*lowRun+.67*cover)+.11*recoil+.065*brace+.08*brake+.18*loading.inspect,-.12*localHitX*flinch+.36*sideLean));
   for(let i=0;i<2;i++)c.boots[i].rotationQuaternion=feet[i];
@@ -812,7 +832,7 @@ export class Field {
   this.characters.delete(e.id);ch.medical.setEnabled(false);ch.gun.setEnabled(false);ch.grenade.setEnabled(false)
   const a=ch.root.rotation.y,cos=Math.cos(a),sin=Math.sin(a)
   const joints=ch.j.map((v,i)=>{let p=V(e.x+v.x*cos+v.z*sin,v.y+(e.y||0),e.z-v.x*sin+v.z*cos),u=ch.vel[i]
-   return {p,old:p.subtract(V(ch.vx+u.x*cos+u.z*sin+e.dx*(e.blast?5:i===0?3.5:i<3?3.1:1.2),u.y+(e.blast?3.8:.32),ch.vz-u.x*sin+u.z*cos+e.dz*(e.blast?5:i===0?3.5:i<3?3.1:1.2)).scale(1/60))}})
+   return {p,old:p.subtract(V(ch.vx+u.x*cos+u.z*sin+e.dx*(e.impact?e.impact*(i<3?.52:.31):e.blast?5:i===0?3.5:i<3?3.1:1.2),u.y+(e.impact?e.impact*(i<3?.32:.14):e.blast?3.8:.32),ch.vz-u.x*sin+u.z*cos+e.dz*(e.impact?e.impact*(i<3?.52:.31):e.blast?5:i===0?3.5:i<3?3.1:1.2)).scale(1/60))}})
   let links=[[0,1],[1,2],[1,3],[1,6],[3,6],[2,9],[2,12],[9,12],[3,9],[6,12],[3,2],[6,2],[0,3],[0,6],...ch.links.map(l=>[l.a,l.b])].map(([a,b])=>({a,b,length:B.Vector3.Distance(joints[a].p,joints[b].p)}))
   if(e.fragment){
    // Cosmetic detached clothed limb meshes, with no anatomical or gore geometry.
@@ -820,7 +840,7 @@ export class Field {
    links=links.filter(l=>set.has(l.a)===set.has(l.b));
    for(const i of detached){const j=joints[i];j.old.x-=.055*(e.dx<0?-1:1);j.old.y-=.045;}
   }
-  ch.root.position.y=0;this.ragdolls.push({joints,links,ch,near:WALLS.filter(o=>Math.abs(o.x-e.x)<o.w/2+7&&Math.abs(o.z-e.z)<o.d/2+7),age:0,cos,sin,acc:0,landed:false})
+  ch.root.position.y=0;this.ragdolls.push({temporary:e.type==="impact",carId:e.carId,joints,links,ch,near:WALLS.filter(o=>Math.abs(o.x-e.x)<o.w/2+7&&Math.abs(o.z-e.z)<o.d/2+7),age:0,cos,sin,acc:0,landed:false})
   while(this.ragdolls.length>(this.mobile?4:7))this.disposeRag(this.ragdolls.shift())
  }
  clearRig(ch){const mats=new Set(ch.root.getChildMeshes().map(m=>m.material).filter(m=>m instanceof B.MultiMaterial));ch.root.dispose();for(const mat of mats)mat.dispose(false,false,false)}
@@ -846,6 +866,14 @@ export class Field {
      for(const [a,b,min] of [[10,13,.145],[11,14,.14],[4,7,.12],[5,8,.105],[1,5,.21],[1,8,.21],[2,11,.21],[2,14,.21],[9,11,.27],[12,14,.27],[3,5,.16],[6,8,.16]])separate(r.joints[a].p,r.joints[b].p,min);
      for(let i=0;i<r.joints.length;i++){
       const j=r.joints[i];j.p.y=Math.max(floor(i),j.p.y);
+      const jeep=this.motors?.[r.carId]?.root;
+      if(jeep&&r.age<.85){
+       const a=j.p.x-jeep.position.x,b=j.p.z-jeep.position.z;
+       const c=Math.cos(jeep.rotation.y),s=Math.sin(jeep.rotation.y);
+       if(Math.abs(a*c-b*s)<.81&&Math.abs(a*s+b*c)<1.8&&j.p.y>.45&&j.p.y<1.09){
+        j.p.y=1.09;j.old.y=Math.max(j.old.y,1.06);
+       }
+      }
       for(const o of r.near){
        if(j.p.y>o.h+.12)continue;
        const x=o.w/2+.09-Math.abs(j.p.x-o.x),z=o.d/2+.09-Math.abs(j.p.z-o.z);
@@ -860,7 +888,7 @@ export class Field {
    const {ch,cos,sin}=r;
    this.skin(ch,r.joints.map(({p})=>{const x=p.x-ch.root.position.x,z=p.z-ch.root.position.z;return V(x*cos-z*sin,p.y,x*sin+z*cos)}));
   }
-  this.ragdolls=this.ragdolls.filter(r=>{if(r.age<15)return true;this.disposeRag(r);return false});
+  this.ragdolls=this.ragdolls.filter(r=>{if(r.age<(r.temporary?1.45:15))return true;this.disposeRag(r);return false});
  }
  tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62;const motion=actor.motion??(actor.motion={});const shock=motion.shock??(motion.shock={x:0,v:0});shock.v=Math.min(25,shock.v+23*actor.w.recoil);shock.x=Math.min(1.25,shock.x+.68*actor.w.recoil)};let a=V(...e.from),b=V(...e.to);this.lastVisualShot.set(e.id,b.clone());
  if(actor){
@@ -895,6 +923,7 @@ export class Field {
  if(this.kickAge>.32)this.recoil=0;
  this.jumpEye=(this.jumpEye||0)+((p.y||0)-(this.jumpEye||0))*(1-Math.exp(-dt*23));
  let height=this.eye+this.jumpEye,dist=3.82-1.64*this.zoom,side=shoulderSide(.74-.25*this.zoom,clamp(p.coverLean||0,-1,1));
+ if(p.seat===0){height=2.2;dist=6.3;side=0}
  const scoped=p.slot!=='grenade'&&equipment(p).scope&&aim&&p.alive;this.scopeTime=(this.scopeTime||0)+dt;const sway=scoped?(.0015+.001*Math.min(2,Math.hypot(p.vx||0,p.vz||0)))*(p.crouch?.64:1):0;this.swayYaw=Math.sin(this.scopeTime*1.7)*sway;this.swayPitch=Math.cos(this.scopeTime*1.3)*sway;
  const ap=avatarProfile({...p,yaw});let pivot=V(p.x+ap.headX,height,p.z+ap.headZ),dir=V(Math.sin(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch),Math.sin(pitch+this.swayPitch),Math.cos(yaw+this.swayYaw)*Math.cos(pitch+this.swayPitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
  let target=pivot.subtract(dir.scale(dist)).add(right.scale(side)).add(V(0,.21-.15*this.zoom,0));
@@ -908,6 +937,6 @@ export class Field {
  for(let w of WALLS){let d=rayBox(c.x,c.y,c.z,dir.x,dir.y,dir.z,w);if(d>0.05)t=Math.min(t,d)}
  if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),ap=avatarProfile({...p,yaw}),origin=V(p.x+ap.actionX,ap.actionHeight,p.z+ap.actionZ),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}
  menu(t){let a=.55+t*.014;let target=V(0,1,-1);this.camera.position.set(Math.sin(a)*38,10.5,Math.cos(a)*-41);this.camera.setTarget(target);this.camera.fov=.84}
- reset(){for(const obj of this.throwables.values())obj.mesh.dispose();this.throwables.clear();this.jumpEye=0;this.scopeZoom=0;for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];this.impactParticles.clear();this.impactMesh.setEnabled(false);this.lastVisualShot.clear();}
+ reset(){for(const o of this.motors||[]){o.root.setEnabled(false);o.started=false}for(const obj of this.throwables.values())obj.mesh.dispose();this.throwables.clear();this.jumpEye=0;this.scopeZoom=0;for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];this.impactParticles.clear();this.impactMesh.setEnabled(false);this.lastVisualShot.clear();}
 }
 

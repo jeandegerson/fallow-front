@@ -1,11 +1,13 @@
+import {nearby,seat as carSeat} from './jeep.js';
+import {motors,silence} from './motor.js';
 import {depots} from './supply.js';
 import {CLASSES,equipment,classId} from './classes.js?v=18';
-import {Field} from './world.js?v=29';
-import {patient,Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=29';
-import {opponentInView} from './presentation.js?v=29';
-import {FieldSound} from './ambience.js?v=29';
+import {Field} from './world.js?v=30';
+import {patient,Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=30';
+import {opponentInView} from './presentation.js?v=30';
+import {FieldSound} from './ambience.js?v=30';
 import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=17';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=29';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=30';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -165,12 +167,17 @@ function connect(request){
 }
 function returnMenu(message='Ready.',error=false){
  if(seat&&socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'leave'}));
- forgetSeat();if(socket){socket.onclose=null;socket.close();socket=null}mode='menu';score();document.body.classList.add('menu-mode');field?.engine.stopRenderLoop(loop);ambience?.stop();connected=false;local=null;selfId=null;paused=false;state=null;players.clear();viewPlayer=null;field?.reset();$('scope').hidden=true;$('classmenu').hidden=true;disposeClassPreview();resetInput();if(document.pointerLockElement)document.exitPointerLock();$('hud').hidden=true;lockRoom(false);showMenu();status(message,error)}
+ forgetSeat();if(socket){socket.onclose=null;socket.close();socket=null}mode='menu';silence(field);score();document.body.classList.add('menu-mode');field?.engine.stopRenderLoop(loop);ambience?.stop();connected=false;local=null;selfId=null;paused=false;state=null;players.clear();viewPlayer=null;field?.reset();$('scope').hidden=true;$('classmenu').hidden=true;disposeClassPreview();resetInput();if(document.pointerLockElement)document.exitPointerLock();$('hud').hidden=true;lockRoom(false);showMenu();status(message,error)}
 function formatTime(t){t=Math.max(0,Math.ceil(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
 function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state=s;lastUpdate=performance.now();let incoming=new Map(s.players.map(p=>[p.id,p]));let p=incoming.get(selfId);if(!p)return;
+ if(first){rideToken=p.ride||0;lightToken=p.light||0}
+ if(viewPlayer?.car!==p.car){
+  aim=fire=crouch=reload=false;slot='rifle';tapUntil=0;switchPending=false;
+  if(p.car!=null){resetInput();yaw=p.yaw;pitch=-.19;toast(p.seat===0?'Drive · Steer and reverse with movement controls':'Passenger · Fire with your rifle')}
+ }
  if(first||p.alive&&!wasAlive||!viewPlayer){correctionX=correctionZ=simAccum=0;prevX=p.x;prevZ=p.z;prevY=p.y||0;yaw=p.yaw;pitch=-.12;viewPlayer={...p,input:{}};crouch=false;slot='rifle';throwHeldAt=0;switchPending=false;fire=false;tapUntil=0}
  else {
- const {x,z,input,vx,vz,y,vy,jumpToken}=viewPlayer, snap=Math.hypot(p.x-x,p.z-z)>3;
+ const {x,z,input,vx,vz,y,vy,jumpToken}=viewPlayer, snap=p.car!=null||viewPlayer.car!=null||p.stunned>s.clock||Math.hypot(p.x-x,p.z-z)>3;
  if(mode==='online'){
    correctionX=snap?0:p.x-x;correctionZ=snap?0:p.z-z;
  }
@@ -184,6 +191,7 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state
  else if(e.type==='resupply'&&e.id===selfId)toast('Ammunition replenished');
  else if(e.type==='revive'&&(e.id===selfId||e.by===selfId))toast(e.id===selfId?'Back on your feet':'Ally treated');
  else if(e.type==='wound'&&e.id===selfId)toast('Wounded · Crawl to safety and wait for aid');
+ else if(e.type==='impact')field.ragdoll(e,incoming.get(e.id)?.team||0);
  else if(e.type==='down'){let target=incoming.get(e.id)||players.get(e.id),killer=incoming.get(e.by)||players.get(e.by);field.ragdoll(e,target?.team||0);feed(killer?.name||'Soldier',target?.name||'Soldier');}
  else if(e.type==='reload'){/* recorded Foley is synchronized by the actor animation */}
  else if(e.type==='reset'){field.reset();$('feed').replaceChildren();wasAlive=false}
@@ -197,7 +205,8 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state
  if(scoreOpen)drawScores();drawMap(p);
 }
 function feed(a,b){let row=document.createElement('div');row.className='feedline';row.append(document.createTextNode(a+'  ›  '));let x=document.createElement('span');x.textContent=b;row.append(x);$('feed').prepend(row);while($('feed').children.length>4)$('feed').lastElementChild.remove();setTimeout(()=>row.remove(),5500)}
-function drawMap(p){let c=$('map').getContext('2d'),w=154,k=1.04,fn=(x,z)=>[77+x*k,77-z*k];c.clearRect(0,0,w,w);c.fillStyle='#202c22d9';c.fillRect(0,0,w,w);c.strokeStyle='#b4b19b3e';c.lineWidth=7;c.beginPath();c.moveTo(77,10);c.lineTo(77,144);c.moveTo(9,77);c.lineTo(145,77);c.stroke();c.fillStyle='#b5b7a36b';for(let o of WALLS){let [x,z]=fn(o.x-o.w/2,o.z+o.d/2);c.fillRect(x,z,Math.max(1,o.w*k),Math.max(1,o.d*k))}const depot=depots[p.team],mark=fn(depot.x,depot.z);c.fillStyle='#ffd17a';for(const off of [-4,0,4])c.fillRect(mark[0]+off,mark[1]-4,2,8);
+function drawMap(p){let c=$('map').getContext('2d'),w=154,k=1.04,fn=(x,z)=>[77+x*k,77-z*k];c.clearRect(0,0,w,w);c.fillStyle='#202c22d9';c.fillRect(0,0,w,w);c.strokeStyle='#b4b19b3e';c.lineWidth=7;c.beginPath();c.moveTo(77,10);c.lineTo(77,144);c.moveTo(9,77);c.lineTo(145,77);c.stroke();c.fillStyle='#b5b7a36b';for(let o of WALLS){let [x,z]=fn(o.x-o.w/2,o.z+o.d/2);c.fillRect(x,z,Math.max(1,o.w*k),Math.max(1,o.d*k))}for(const j of state.cars||[]){const [u,v]=fn(j.x,j.z);c.fillStyle=j.hp?'#e6e0c3':'#775341';c.fillRect(u-3,v-2,6,4)}
+ const depot=depots[p.team],mark=fn(depot.x,depot.z);c.fillStyle='#ffd17a';for(const off of [-4,0,4])c.fillRect(mark[0]+off,mark[1]-4,2,8);
  for(let q of players.values()){if(!q.alive||q.team!==p.team||q.id===p.id)continue;let [x,z]=fn(q.x,q.z);if(q.wounded){c.fillStyle='#ffd18a';c.fillRect(x-5,z-1,10,3);c.fillRect(x-1,z-5,3,10);continue}c.fillStyle='#98b6a0';c.beginPath();c.arc(x,z,2.1,0,Math.PI*2);c.fill()}let [x,z]=fn(p.x,p.z);c.save();c.translate(x,z);c.rotate(yaw);c.fillStyle='#f7ead0';c.beginPath();c.moveTo(0,-6);c.lineTo(4,4);c.lineTo(0,2);c.lineTo(-4,4);c.closePath();c.fill();c.restore()}
 function drawScores(){let div=$('scores');div.replaceChildren();let t=document.createElement('table'),head=document.createElement('tr');for(let s of ['CALLSIGN','TEAM','SCORE','DOWN']){let h=document.createElement('th');h.textContent=s;head.append(h)}t.append(head);for(let p of [...players.values()].sort((a,b)=>a.team-b.team||b.kills-a.kills)){let tr=document.createElement('tr');tr.className='t'+p.team;for(let s of [p.name+(p.bot?' [AI]':p.id===selfId?' (YOU)':''),p.team?'EMBER':'ABLE',p.kills,p.deaths]){let td=document.createElement('td');td.textContent=s;tr.append(td)}t.append(tr)}div.append(t)}
 function toggleScores(on){if(mode==='menu')return;if(on)clearStick();scoreOpen=on;$('scoreboard').hidden=!on;if(on)drawScores()}
@@ -208,7 +217,15 @@ function updateSlotHUD(p){
  if(!p)return;
  const kit=slot==='kit';
  for(const id of ['aim','reload','jump','crouch','fire'])$(id).hidden=!!p.wounded||(kit&&['aim','reload'].includes(id));
- $('slot').disabled=!!p.wounded;
+ $('slot').disabled=!!p.wounded||p.car!=null;
+ if(p.car!=null){$('jump').hidden=true;$('crouch').hidden=true}
+ $('hud').classList.toggle('driving',p.seat===0);
+ const j=state.cars?.[p.car],next=nearby(state.cars,p);
+ $('vehiclePanel').hidden=!p.alive||p.wounded||(!j&&!next)||paused;
+ $('ride').textContent=j?(touch?'Exit':'Exit · E'):next?.id?'Board Kübelwagen':'Board Willys';
+ $('lights').hidden=p.seat!==0;
+ if(j)$('lights').textContent=(j.lights?'Lights off':'Lights on');
+ 
  if(p.wounded||kit){
   const healing=[...players.values()].find(q=>q.healing===p.id);
   const ally=kit&&patient(p,players.values());
@@ -226,12 +243,12 @@ function updateSlotHUD(p){
  const grenade=slot==='grenade',count=p.grenadeCount??0;
  $('weaponname').textContent=grenade?'GRENADE':equipment(p).name.toUpperCase();
  $('ammo').textContent=grenade?String(count):String(p.ammo).padStart(2,'0');$('reservewrap').hidden=grenade;$('reserve').textContent=p.reserve;
- $('slotlabel').textContent=grenade?'SWITCH · KIT ×'+p.kits:'SWITCH · GRENADE ×'+count;
+ $('slotlabel').textContent=p.car!=null?'PASSENGER':grenade?'SWITCH · KIT ×'+p.kits:'SWITCH · GRENADE ×'+count;
  $('throwcharge').hidden=!grenade;$('fire').textContent=grenade?'THROW':'FIRE';$('fire').classList.toggle('throwing',grenade);
 }
-function switchSlot(){if(mode==='menu'||paused||!viewPlayer?.alive||viewPlayer.wounded||fire)return;if(slot==='grenade'&&throwSeq>(viewPlayer.throwConsumed||0)){switchPending=true;return;}slot=slot==='rifle'?'grenade':slot==='grenade'?'kit':'rifle';throwHeldAt=0;tapUntil=0;reload=false;if(slot==='grenade'){aim=false;$('aim').classList.remove('active');toast('Hold Throw, then release. Tap item panel to switch.')}updateSlotHUD(viewPlayer);}
+function switchSlot(){if(viewPlayer?.car!=null)return;if(mode==='menu'||paused||!viewPlayer?.alive||viewPlayer.wounded||fire)return;if(slot==='grenade'&&throwSeq>(viewPlayer.throwConsumed||0)){switchPending=true;return;}slot=slot==='rifle'?'grenade':slot==='grenade'?'kit':'rifle';throwHeldAt=0;tapUntil=0;reload=false;if(slot==='grenade'){aim=false;$('aim').classList.remove('active');toast('Hold Throw, then release. Tap item panel to switch.')}updateSlotHUD(viewPlayer);}
 function startTrigger(){
- if(viewPlayer?.wounded||slot==='kit'&&!viewPlayer?.kits)return;
+ if(viewPlayer?.seat===0||viewPlayer?.wounded||slot==='kit'&&!viewPlayer?.kits)return;
  if(slot==='kit'){fire=true;return}
  fire=true;
  if(slot==='grenade'){throwHeldAt=performance.now();tapUntil=0;}
@@ -242,7 +259,17 @@ function endTrigger(commit=true){
  else if(equipment(viewPlayer).kind==='compact')tapUntil=Math.min(tapUntil,performance.now()+40);
  fire=false;
 }
+let rideToken=0,lightToken=0;
+function boardAction(){
+ if(paused||!viewPlayer?.alive||viewPlayer.wounded)return;
+ const j=state.cars?.[viewPlayer.car];
+ if(j&&Math.abs(j.v)>2){toast('Slow down before leaving');return}
+ if(j||nearby(state.cars,viewPlayer))rideToken++;
+}
+$('ride').onclick=boardAction;
+$('lights').onclick=()=>{lightToken++};
 function currentInput(p){let x=stickX+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=stickZ+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
+ if(p.seat===0){aim=fire=crouch=false;return {ride:rideToken,light:lightToken,mx:paused?0:x,mz:paused?0:z,yaw,pitch}}
  if(p.wounded||slot==='kit')aim=false;
  if(p.wounded){crouch=reload=fire=sprint=false;tapUntil=0}
  const trigger=!paused&&slot==='rifle'&&(fire||performance.now()<tapUntil)
@@ -254,7 +281,7 @@ function currentInput(p){let x=stickX+(keys.has('KeyD')||keys.has('ArrowRight')?
  if(analog){const ratio=Math.min(1,speed/(autoRun?max:base));x*=ratio;z*=ratio}
  let a=slot==='rifle'&&(trigger||aim)?field.aim(p,yaw,pitch):{yaw,pitch}; // camera-center aim; the server owns all damage and wall tests.
  // Align shooting to the shoulder camera. Movement is still directed by the camera heading.
- return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&!trigger&&!fire&&(autoRun||sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim:aim&&!(equipment(p).scope&&p.reloadUntil),slot,heal:!paused&&slot==='kit'&&fire,throwing:!paused&&slot==='grenade'&&fire,throwToken:throwSeq,fire:trigger,fireToken:fireSeq,reload:!paused&&slot==='rifle'&&reload,jump:paused?0:jumpSeq}}
+ return{ride:rideToken,mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&!trigger&&!fire&&(autoRun||sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim:aim&&!(equipment(p).scope&&p.reloadUntil),slot,heal:!paused&&slot==='kit'&&fire,throwing:!paused&&slot==='grenade'&&fire,throwToken:throwSeq,fire:trigger,fireToken:fireSeq,reload:!paused&&slot==='rifle'&&reload,jump:paused?0:jumpSeq}}
 let previousFrame=0,nextFrame=0,slowFrames=0,qualityAt=0
 function loop(){
  const now=performance.now()
@@ -284,17 +311,28 @@ function loop(){
  if(p.alive){let input=currentInput(p);if(input.fire&&p.ammo&&!p.reloadUntil){const rig=field.characters.get(selfId);if(rig)rig.ready=Math.max(rig.ready||0,.4)}if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;prevY=actor.y||0;local.tick(1/30);simAccum-=1/30}
  const actor=local.players.get(selfId),alpha=simAccum*30;
  p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;p.vx=actor.vx;p.vz=actor.vz;p.y=prevY+((actor.y||0)-prevY)*alpha;p.vy=actor.vy;p.jumpToken=actor.jumpToken;p.coverDepth=actor.coverDepth;p.coverRise=actor.coverRise;p.coverLean=actor.coverLean;p.coverLeanActive=actor.coverLeanActive;p.coverNearby=actor.coverNearby;p.coverId=actor.coverId;p.coverNX=actor.coverNX;p.coverNZ=actor.coverNZ;
-if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&(actor.reloadUntil||actor.ammo===equipment(actor).capacity||actor.reserve===0))reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)
+if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=now}if(input.reload&&(actor.reloadUntil||actor.ammo===equipment(actor).capacity||actor.reserve===0))reload=false}else if(mode==='online'){if(!paused){p.input={...input,yaw};if(!(p.stunned>state.clock))move(p,dt)
  const error=Math.hypot(correctionX,correctionZ),slack=Math.hypot(p.vx||0,p.vz||0)>.12?.38:.025
  if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;
  if(!blocked(p.x+correctionX*k,p.z))p.x+=correctionX*k;if(!blocked(p.x,p.z+correctionZ*k))p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if((now-lastSent>=31||input.heal!==loop.heal||input.fire!==loop.trigger||input.fireToken!==loop.fireToken||input.jump!==loop.jump||input.throwToken!==loop.throwToken||input.slot!==loop.slot||input.throwing!==loop.throwing)&&socket?.readyState===WebSocket.OPEN){loop.heal=input.heal;loop.trigger=input.fire;loop.fireToken=input.fireToken;loop.jump=input.jump;loop.throwToken=input.throwToken;loop.slot=input.slot;loop.throwing=input.throwing;socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
- field.view({...viewPlayer,slot},yaw,pitch,aim&&!(equipment(p).scope&&p.reloadUntil),dt); }else{field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
+ const cars=mode==='practice'?local.cars:state.cars;
+ motors(field,cars,dt,p,sound,paused);
+ if(p.car!=null&&field.motors?.[p.car]){
+  const root=field.motors[p.car].root;
+  Object.assign(p,carSeat({x:root.position.x,z:root.position.z,yaw:root.rotation.y},p.seat));
+  if(p.seat===0)yaw+=angleDiff(root.rotation.y,yaw)*(1-Math.exp(-dt*6));
+ }
+ field.view({...viewPlayer,slot},yaw,pitch,aim&&!(equipment(p).scope&&p.reloadUntil),dt); }else{motors(field,state.cars,dt,p,sound,paused);field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
  // A local animation cue, evaluated at 10 Hz to avoid additional per-frame work.
  // It neither moves the camera nor changes the actual aim/fire inputs.
  if(!p.alive||paused){awareness=false;awarenessAt=0}
  else if(now>=awarenessAt){awareness=opponentInView(p,field.camera.position,yaw,pitch,players.values(),WALLS,awareness);awarenessAt=now+100}
  const visualClock=mode==='practice'?local.clock:(state?.clock||0)+Math.min(.12,Math.max(0,(now-lastUpdate)/1000));
- for(let q of players.values()){let visual=q.id===selfId?{...viewPlayer,slot,throwCharge:slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1):0,yaw,pitch,aim,visualReady:awareness,crouch,moving:p.alive&&!paused&&Math.hypot(viewPlayer.vx||0,viewPlayer.vz||0)>.12,sprint:viewPlayer.sprint,visualClock}:{...q,visualClock};if(touch&&q.id!==selfId&&Math.hypot(q.x-p.x,q.z-p.z)>22){
+ for(let q of players.values()){if(q.stunned>visualClock)continue;let visual=q.id===selfId?{...viewPlayer,slot,throwCharge:slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1):0,yaw,pitch,aim,visualReady:awareness,crouch,moving:p.alive&&!paused&&Math.hypot(viewPlayer.vx||0,viewPlayer.vz||0)>.12,sprint:viewPlayer.sprint,visualClock}:{...q,visualClock};if(q.car!=null&&field.motors?.[q.car]){
+  const root=field.motors[q.car].root;
+  Object.assign(visual,carSeat({x:root.position.x,z:root.position.z,yaw:root.rotation.y},q.seat));
+  if(q.seat===0)visual.yaw=root.rotation.y;
+ }if(touch&&q.id!==selfId&&Math.hypot(q.x-p.x,q.z-p.z)>22){
  const ch=field.characters.get(q.id)
  if(ch&&frame%2){ch.pending=(ch.pending||0)+dt;continue}
  field.pose(visual,dt+(ch?.pending||0),false);if(ch)ch.pending=0
@@ -335,10 +373,10 @@ $('refreshRooms').onclick=()=>{status('Refreshing…');refreshRooms()};
 $('backRooms').onclick=()=>{browsing=false;showMenu();status('Ready.')};
 $('pause').onclick=pauseGame;$('resume').onclick=resume;$('leave').onclick=()=>returnMenu();
 window.addEventListener('keydown',e=>{if(mode==='menu')return;if(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;
- if(e.code==='Space')requestJump();if(e.code==='KeyC'&&!(viewPlayer?.y>0))crouch=!crouch;if(e.code==='KeyR')reload=true;if(e.code==='KeyQ')switchSlot();if(e.code==='Tab')toggleScores(true);if(e.code==='Escape'){if(!paused)pauseGame();else resume()}});
+ if(e.code==='KeyE')boardAction();if(e.code==='KeyL'&&viewPlayer?.seat===0)lightToken++;if(e.code==='Space')requestJump();if(e.code==='KeyC'&&!(viewPlayer?.y>0))crouch=!crouch;if(e.code==='KeyR')reload=true;if(e.code==='KeyQ')switchSlot();if(e.code==='Tab')toggleScores(true);if(e.code==='Escape'){if(!paused)pauseGame();else resume()}});
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')toggleScores(false)});
 function parkGame(){
- away=true;score(true);resetInput();toggleScores(false);ambience?.stop();clearTimeout(retryTimer);
+ away=true;silence(field);score(true);resetInput();toggleScores(false);ambience?.stop();clearTimeout(retryTimer);
  if(seat&&socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'suspend'}));
 }
 function foreground(){
