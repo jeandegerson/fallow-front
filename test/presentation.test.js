@@ -20,3 +20,31 @@ test('pose transitions remain smooth and independent of render rate',()=>{
  assert.ok(blendPose(0,1,1/30)>0&&blendPose(0,1,1/30)<.5);
  assert.ok(run(30,1,0)<.04);
 });
+import {spring,strideSample,twoBoneMid} from '../docs/presentation.js';
+test('underdamped movement conserves momentum, overshoots, and settles independently of frame rate',()=>{
+ const at=(hz,time)=>{let s=[0,7];for(let i=0;i<Math.round(hz*time);i++)s=spring(...s,0,1/hz,19,.45);return s};
+ for(const hz of [30,60,120]){
+  assert.ok(at(hz,.1)[0]>.12);
+  assert.ok(at(hz,.25)[0]<0);
+  assert.ok(Math.abs(at(hz,1)[0])<.002);
+  assert.ok(Math.abs(at(hz,.5)[0]-at(60,.5)[0])<1e-9);
+ }
+});
+test('gait has a real support and pronounced swing, continuous through foot placement',()=>{
+ for(const r of [0,.5,1]){
+  const stance=.64-.16*r;
+  assert.equal(strideSample(0,r).planted,true);
+  assert.equal(strideSample(stance/2,r).lift,0);
+  assert.ok(strideSample(stance+(1-stance)*.5,r).lift>.99);
+  assert.ok(Math.abs(strideSample(stance-1e-6,r).travel-strideSample(stance+1e-6,r).travel)<.001);
+  assert.ok(Math.abs(strideSample(1-1e-6,r).travel-strideSample(0,r).travel)<.001);
+ }
+});
+test('two-bone articulation respects both segment lengths for bent reachable poses',()=>{
+ const a={x:0,y:0,z:0},b={x:.1,y:-.5,z:.1},hint={x:.05,y:-.2,z:.3};
+ const m=twoBoneMid(a,b,hint,.33,.32);
+ const distance=(x,y)=>Math.hypot(x.x-y.x,x.y-y.y,x.z-y.z);
+ assert.ok(Math.abs(distance(a,m)-.33)<1e-9);
+ assert.ok(Math.abs(distance(b,m)-.32)<1e-9);
+ assert.ok(m.z>.1);
+});

@@ -1,5 +1,5 @@
 import {WALLS,HOUSES,WORLD,clamp,rayBox} from './sim.js';
-import {blendPose} from './presentation.js';
+import {blendPose,spring,strideSample,twoBoneMid} from './presentation.js?v=3';
 const B=globalThis.BABYLON;
 const V=(x,y,z)=>new B.Vector3(x,y,z), C=h=>B.Color3.FromHexString(h);
 let seed=213;function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
@@ -272,62 +272,115 @@ export class Field {
  }
  pose(q,dt,local=false){
   if(!q.alive)return
-  const c=this.characters.get(q.id)||this.soldier(q.id,q.team),root=c.root
-  const blend=s=>1-Math.exp(-s*dt),f=local?1:blend(16)
-  if(!c.init||Math.hypot(q.x-root.position.x,q.z-root.position.z)>3){root.position.set(q.x,0,q.z);root.rotation.y=q.yaw;c.init=true;c.j=null}
-  const dx=(q.x-root.position.x)*f,dz=(q.z-root.position.z)*f,dist=Math.hypot(dx,dz)
-  const turn=Math.atan2(Math.sin(q.yaw-root.rotation.y),Math.cos(q.yaw-root.rotation.y))
-  root.rotation.y+=turn*blend(26);root.position.x+=dx;root.position.z+=dz
-  let a=root.rotation.y,side=(Math.cos(a)*dx-Math.sin(a)*dz)/(dist||1),forward=(Math.sin(a)*dx+Math.cos(a)*dz)/(dist||1)
-  c.pace+=(Math.min(1,dist/(dt*3)) - c.pace)*blend(16)
-  c.duck+=(Number(!!q.crouch)-c.duck)*blend(14)
-  c.ready=Math.max(0,(c.ready||0)-dt);c.weight=blendPose(c.weight,Number(!!q.aim||!!q.visualReady||c.ready>0),dt,14,7)
-  c.load+=(Number(!!q.reloadUntil)-c.load)*blend(10)
-  c.speed=(c.speed||0)+(Math.min(6.4,dist/dt)-(c.speed||0))*blend(12)
-  c.run=(c.run||0)+(clamp((c.speed-3.35)/1.25,0,1)-(c.run||0))*blend(10)
-  const jog=clamp((c.speed-2.15)/1.25,0,1)
-  c.push=(c.push||0)+(clamp(dist/dt-c.speed,-2,2)-(c.push||0))*blend(11)
-  c.phase+=dist*(6.4-1.75*jog-1.1*c.run);c.kick*=Math.exp(-dt*8)
-  c.breath=(c.breath||0)+dt*(2.45+c.pace*1.3)
-  c.bank=(c.bank||0)+(clamp(turn*.48-side*c.pace*.06,-.15,.15)-(c.bank||0))*blend(10)
-  const t=c.phase,w=c.pace,d=c.duck,h=.865-.395*d+(.014+.011*jog+.016*c.run)*w*Math.cos(2*t-.22)+.006*Math.sin(c.breath),lean=.065+.18*d+w*(.055+.052*jog+.12*c.run)+.03*c.push,sway=.044*w*Math.sin(t)+c.bank*.51
-  const j=[V(sway,h+.657,lean+.079),V(sway,h+.49,lean),V(0,h,0)]
-  const gun=c.gun;const carry=(1-c.weight),swing=Math.sin(t-.34)*w
-  gun.position.set(.188+.215*carry+.043*swing,h+.445-.218*carry-.105*c.load+.032*w*Math.cos(2*t-.48)+.009*Math.sin(c.breath),lean+.056-.048*carry-c.kick*.073)
-  gun.rotation.set(-q.pitch+.17*(1-c.weight)+.48*c.load-.13*c.kick,-.119-.89*carry-.29*c.load+.086*swing*carry,-.19*carry+.08*swing+.34*c.load)
+  dt=clamp(dt,.001,.16)
+  const c=this.characters.get(q.id)||this.soldier(q.id,q.team),root=c.root;
+  const blend=s=>1-Math.exp(-s*dt),f=local?1:blend(16);
+  if(!c.init||Math.hypot(q.x-root.position.x,q.z-root.position.z)>3){
+   root.position.set(q.x,0,q.z);root.rotation.y=q.yaw;c.init=true;c.j=null;c.motion={};c.phase=0;c.speed=0;c.pace=0;c.lastVX=0;c.lastVZ=0;
+  }
+  const dx=(q.x-root.position.x)*f,dz=(q.z-root.position.z)*f,dist=Math.hypot(dx,dz);
+  const turn=Math.atan2(Math.sin(q.yaw-root.rotation.y),Math.cos(q.yaw-root.rotation.y));
+  root.rotation.y+=turn*blend(26);root.position.x+=dx;root.position.z+=dz;
+  const a=root.rotation.y,co=Math.cos(a),si=Math.sin(a);
+  const rawX=(co*dx-si*dz)/dt,rawZ=(si*dx+co*dz)/dt;
+  const springTo=(name,target,frequency=16,damping=.68)=>{
+   const m=c.motion[name]??(c.motion[name]={x:0,v:0});
+   [m.x,m.v]=spring(m.x,m.v,target,dt,frequency,damping);return m.x;
+  };
+  const vx=springTo('vx',clamp(rawX,-7,7),22,.9),vz=springTo('vz',clamp(rawZ,-7,7),22,.9);
+  const speed=Math.min(6.4,Math.hypot(vx,vz));
+  c.speed=speed;c.pace=blendPose(c.pace,clamp(speed/1.85,0,1),dt,13,8);
+  c.duck=blendPose(c.duck,Number(!!q.crouch),dt,11,8);
+  c.ready=Math.max(0,(c.ready||0)-dt);c.weight=blendPose(c.weight,Number(!!q.aim||!!q.visualReady||c.ready>0),dt,14,7);
+  c.load=blendPose(c.load,Number(!!q.reloadUntil),dt,12,9);
+  const run=clamp(springTo('run',clamp((speed-3.1)/2.3,0,1),14,.85),0,1),jog=clamp((speed-1.8)/2,0,1);
+  const stride=(1.05+.45*jog+.68*run)*(1-.27*c.duck);
+  c.phase=(c.phase+Math.min(dist,.6)/stride)%1;
+  const w=c.pace,d=c.duck,t=c.phase*Math.PI*2,carry=1-c.weight;
+  // Momentum is deliberately broad and expressive. It is presentation-only.
+  const ax=clamp((vx-(c.lastVX||0))/dt,-16,16),az=clamp((vz-(c.lastVZ||0))/dt,-16,16);
+  c.lastVX=vx;c.lastVZ=vz;
+  const direction=Math.hypot(vx,vz);
+  if(direction>.12){c.dirX=vx/direction;c.dirZ=vz/direction}
+  const side=c.dirX||0,forward=c.dirZ??1;
+  const inertiaX=springTo('inertX',clamp(-ax*.013,-.18,.18),16,.59);
+  const inertiaZ=springTo('inertZ',clamp(az*.017,-.22,.22),16,.6);
+  const bank=springTo('bank',clamp(-turn*.48-side*w*.16+inertiaX*.8,-.36,.36),18,.59);
+  c.breath=(c.breath||0)+dt*(2.3+w*2.4);
+  // Recoil is a decaying impulse to the full visual rig with elastic recovery.
+  c.kick*=Math.exp(-dt*8);
+  const shock=c.motion.shock??(c.motion.shock={x:0,v:0});
+  [shock.x,shock.v]=spring(shock.x,shock.v,0,dt,19,.45);
+  const recoil=clamp(shock.x,-.22,1.25);
+  const stepBeat=Math.cos(2*t-.35);
+  const pelvisBob=springTo('bob',(.038+.05*jog+.075*run)*w*stepBeat,26,.66);
+  const hipSway=springTo('hips',.085*w*Math.sin(t)+inertiaX*.4,23,.62);
+  const twist=springTo('twist',.25*w*Math.sin(t-.5)*(1-.32*c.weight)+bank*.5,22,.62);
+  const lean=springTo('lean',.07+.15*d+w*(.065+.085*jog+.17*run)*forward+inertiaZ-.13*recoil,18,.65);
+  const h=clamp(.855-.39*d+pelvisBob-.035*run-.03*recoil,.36,.94);
+  const chestX=hipSway+bank*.27+inertiaX*.33,headX=chestX*.8+springTo('headLag',-bank*.13,13,.56);
+  const chestY=h+.49-.03*run,headY=chestY+.17;
+  const chestZ=lean,headZ=lean+.055+springTo('headNod',-.025*w*stepBeat-.05*recoil,14,.6);
+  const j=[V(headX,headY,headZ),V(chestX,chestY,chestZ),V(hipSway*.58,h,0)];
+  // The carried prop has its own secondary motion; both hands follow its actual transform.
+  const gun=c.gun,swing=Math.sin(t-.35)*w,armBob=springTo('armBob',(.055+.035*run)*w*stepBeat,19,.61);
+  const gunX=.19+.15*carry+chestX*.85+.065*swing*carry+bank*.04;
+  const gunY=h+.43-.19*carry-.08*c.load+armBob+.013*Math.sin(c.breath)-.035*recoil;
+  const gunZ=chestZ+.06-.06*carry-.13*recoil;
+  gun.position.set(gunX,gunY,gunZ);
+  const propTilt=springTo('propTilt',(-q.pitch*c.weight+.38*carry+.45*c.load)+.09*swing*carry,21,.68);
+  const propYaw=springTo('propYaw',-.10-.78*carry-.25*c.load+.18*swing*carry+twist*.27,20,.66);
+  const propRoll=springTo('propRoll',-.24*carry+.19*swing*carry+.3*c.load+bank*.28,18,.61);
+  gun.rotation.set(propTilt-.28*recoil,propYaw+.06*recoil,propRoll+.10*recoil);
   const propRotation=B.Matrix.RotationYawPitchRoll(gun.rotation.y,gun.rotation.x,gun.rotation.z);
-  const grip=(x,y,z)=>B.Vector3.TransformCoordinates(V(x,y,z),propRotation).addInPlace(gun.position)
-  for(let s of [-1,1]){
-   let i=s<0?3:6,b=i===3?9:12,step=Math.asin(.92*Math.sin(t))*w*s*(.216+.049*jog+.048*c.run),lift=Math.max(0,s*Math.cos(t))*w
-   j[i]=V(sway+s*.222,h+.477,lean)
-   j[i+1]=V(s*(.285+.045*w)+sway*.5,h+.235+.08*c.weight+.03*s*swing,lean+.12-.11*carry*(s>0?1:0))
-   j[i+2]=grip(s*.032,-.025,s<0?.46:.06)
-   if(s<0)j[i+2].y+=c.load*(.11*Math.sin(performance.now()*.012)-.11)
-   j[b]=V(s*.123+sway*.33,h-.025-.017*s*swing,s*.045*swing)
-   j[b+1]=V(s*.127+step*side*.51,h*.51+.045*lift,.088+.235*d+step*forward*.5+lift*.126)
-   j[b+2]=V(s*.136+step*side,.082+lift*(.085+.057*jog+.094*c.run),step*forward-.116*d-.105*c.run*lift)
+  const grip=(x,y,z)=>B.Vector3.TransformCoordinates(V(x,y,z),propRotation).addInPlace(gun.position);
+  const feet=[];
+  for(const s of [-1,1]){
+   const i=s<0?3:6,b=i===3?9:12;
+   j[i]=V(chestX+s*.222*Math.cos(twist),chestY-.014+s*bank*.09,chestZ-s*.222*Math.sin(twist));
+   j[i+2]=grip(s*.035,-.028,s<0?.46:.06);
+   if(s<0)j[i+2].y+=c.load*(.11*Math.sin(c.breath*5)-.11);
+   j[i+1]=V(chestX+s*(.27+.055*w),h+.15+.055*c.weight-.035*run,chestZ+(s<0?.15:-.04)+s*.08*swing);
+   const sample=strideSample(c.phase+(s>0?.5:0),run);
+   const extension=sample.travel*stride*(.64-.16*run)*.5*w;
+   const lift=sample.lift*w*(.12+.10*jog+.15*run)*(1-.35*d);
+   const hipTwist=-twist*.45;
+   j[b]=V(hipSway*.58+s*.122,h-.016+s*bank*.04,-s*.122*Math.sin(hipTwist));
+   const bootAngle=sample.roll*w*(.42+.42*run);
+   const heelClearance=Math.max(0,.141*Math.abs(Math.sin(bootAngle))+.0685*Math.abs(Math.cos(bootAngle))-.083);
+   j[b+2]=V(s*(.135+.042*d)+extension*side,.083+lift+heelClearance,extension*forward-.08*d);
+   j[b+1]=V(j[b].x+side*extension*.5+s*.022,h*.54+.025*lift,j[b].z+extension*forward*.56+.17+.25*d);
+   feet.push(sample);
   }
-  // Damped active joints follow gait targets. Retain velocities on release.
+  // Fixed limb proportions with soft knee/elbow hints and exact hand anchors.
+  // Long limbs cannot stretch through the ground or detach from the carried prop.
+  const limitEnd=(a,b,max)=>{const v=b.subtract(a),len=v.length();if(len>max)b.copyFrom(a.add(v.scale(max/len)))};
   if(!c.j){c.j=j.map(v=>v.clone());c.vel=j.map(()=>V(0,0,0))}
-  const steps=Math.ceil(dt*120),delta=dt/steps
-  for(let k=0;k<steps;k++){
-   for(let i=0;i<15;i++){
-    let p=c.j[i],v=c.vel[i],freq=i===5||i===8?75:i===0?26:38
-    v.addInPlace(j[i].subtract(p).scale(freq*freq*delta));v.scaleInPlace(1/(1+1.85*freq*delta));p.addInPlace(v.scale(delta));p.y=Math.max(.08,p.y)
-   }
-   for(let l of c.links){let p=c.j[l.a],b=c.j[l.b],u=b.subtract(p),len=u.length()||.01
-    const limit=l.a<9?.39:.46
-    if(len>limit)b.subtractInPlace(u.scale((len-limit)/len))}
+  const old=c.j.map(v=>v.clone());
+  for(let i=0;i<15;i++){
+   const target=j[i],p=c.j[i];
+   const freq=i===0?20:i===1||i===2?24:i===11||i===14?42:30;
+   // Hands exactly track the visual prop. Grounded feet settle faster than the upper body.
+   if(i===5||i===8){p.copyFrom(target);continue}
+   p.x=blendPose(p.x,target.x,dt,freq,freq);p.y=blendPose(p.y,target.y,dt,freq,freq);p.z=blendPose(p.z,target.z,dt,freq,freq);
+   p.y=Math.max(.083,p.y);
   }
-  this.skin(c,c.j)
-  c.body.rotationQuaternion.multiplyInPlace(B.Quaternion.RotationYawPitchRoll(-.12*swing-.16*carry,.018*Math.sin(c.breath)-.045*c.kick,.048*swing-c.bank))
-  c.head.rotationQuaternion.multiplyInPlace(B.Quaternion.RotationYawPitchRoll(.075*swing,-q.pitch*.48+.09,0))
+  for(const start of [3,6,9,12]){
+   const arm=start<9,l1=arm?.335:.435,l2=arm?.325:.425;
+   if(!arm)limitEnd(c.j[start],c.j[start+2],l1+l2-.005);
+   const m=twoBoneMid(c.j[start],c.j[start+2],j[start+1],l1,l2);
+   c.j[start+1].set(m.x,m.y,m.z);
+  }
+  for(let i=0;i<15;i++)c.vel[i].copyFrom(c.j[i].subtract(old[i]).scale(1/dt));
+  this.skin(c,c.j);
+  c.body.rotationQuaternion.multiplyInPlace(B.Quaternion.RotationYawPitchRoll(-twist,.025*Math.sin(c.breath)-.10*recoil,bank*.42));
+  c.head.rotationQuaternion.multiplyInPlace(B.Quaternion.RotationYawPitchRoll(twist*.28,-q.pitch*.38+.04+.07*recoil,-bank*.24));
+  // Keep the planted sole level; roll the heel and toe in swing and push-off.
   for(let i=0;i<2;i++){
-   const cycle=(i?1:-1)*Math.cos(t)
-   const roll=Math.max(0,cycle)*w*(.26+.32*c.run)
-   c.boots[i].rotationQuaternion.multiplyInPlace(B.Quaternion.RotationAxis(B.Axis.X,roll))
+   const angle=feet[i].roll*w*(.42+.42*run);
+   c.boots[i].rotationQuaternion=B.Quaternion.RotationYawPitchRoll(-.08*(i?1:-1)+side*.23,angle,bank*.10);
   }
-  c.vx=dx/dt;c.vz=dz/dt
+  c.vx=dx/dt;c.vz=dz/dt;
  }
  remove(id){let ch=this.characters.get(id);if(ch){this.clearRig(ch);this.characters.delete(id)}}
  ragdoll(e,team){
@@ -350,7 +403,7 @@ export class Field {
   const {ch,cos,sin}=r
   this.skin(ch,r.joints.map(({p})=>{let x=p.x-ch.root.position.x,z=p.z-ch.root.position.z;return V(x*cos-z*sin,p.y,x*sin+z*cos)}))}
   this.ragdolls=this.ragdolls.filter(r=>{if(r.age<15)return true;this.disposeRag(r);return false})}
- tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62};let a=V(...e.from),b=V(...e.to);
+ tracer(e){const actor=this.characters.get(e.id);if(actor){actor.kick=1;actor.ready=.62;const motion=actor.motion??(actor.motion={});const shock=motion.shock??(motion.shock={x:0,v:0});shock.v=Math.min(28,shock.v+22);shock.x=Math.min(1.1,shock.x+.43)};let a=V(...e.from),b=V(...e.to);
  if(actor){
   const muzzle=B.Vector3.TransformCoordinates(V(0,.052,1.03),actor.gun.computeWorldMatrix(true))
   if(!this.m.flash){const m=this.mat('flash','#ffd597');m.emissiveColor=C('#ffcd80');m.disableLighting=true}
@@ -361,7 +414,7 @@ export class Field {
  view(p,yaw,pitch,aim,dt){this.zoom=(this.zoom||0)+(Number(aim)-(this.zoom||0))*(1-Math.exp(-dt*15))
  this.eye=(this.eye??1.68)+((p.crouch?1.19:1.68)-(this.eye??1.68))*(1-Math.exp(-dt*16))
  this.recoil=(this.recoil||0)*Math.exp(-dt*10);pitch+=this.recoil
- let height=this.eye,dist=3.02-.84*this.zoom,side=.74-.25*this.zoom;
+ let height=this.eye,dist=3.82-1.64*this.zoom,side=.74-.25*this.zoom;
  let pivot=V(p.x,height,p.z),dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
  let target=pivot.subtract(dir.scale(dist)).add(right.scale(side)).add(V(0,.21-.15*this.zoom,0));
  target.y=Math.max(.32,target.y);let v=target.subtract(pivot),length=v.length(),n=v.normalize(),max=length;for(let w of WALLS)max=Math.min(max,rayBox(pivot.x,pivot.y,pivot.z,n.x,n.y,n.z,w));const limit=Math.max(.28,max-.18);
