@@ -15,7 +15,7 @@ function audioStart(){try{if(!sound)sound=new (window.AudioContext||window.webki
 function soundShot(volume=.12){if(!sound||sound.state!=='running')return;try{let d=.28,b=sound.createBuffer(1,sound.sampleRate*d,sound.sampleRate),arr=b.getChannelData(0);for(let i=0;i<arr.length;i++){let t=i/sound.sampleRate;arr[i]=(Math.random()*2-1)*Math.exp(-t*20)*(.76+.24*Math.sin(t*2200))}let src=sound.createBufferSource(),filter=sound.createBiquadFilter(),gain=sound.createGain();src.buffer=b;filter.type='lowpass';filter.frequency.value=2100;gain.gain.value=volume;src.connect(filter);filter.connect(gain);gain.connect(sound.destination);src.start()}catch{}}
 function clickSound(){if(!sound||sound.state!=='running')return;let o=sound.createOscillator(),g=sound.createGain();o.type='triangle';o.frequency.setValueAtTime(170,sound.currentTime);o.frequency.exponentialRampToValueAtTime(65,sound.currentTime+.05);g.gain.setValueAtTime(.05,sound.currentTime);g.gain.exponentialRampToValueAtTime(.001,sound.currentTime+.07);o.connect(g);g.connect(sound.destination);o.start();o.stop(sound.currentTime+.08)}
 function saveName(){menuName=roomName();try{localStorage.setItem('fallow-callsign',menuName)}catch{}}
-function resetInput(){keys.clear();fire=false;aim=false;moveX=moveZ=0;sprint=false;reload=false;document.querySelectorAll('.touchbuttons button').forEach(b=>b.classList.remove('active'))}
+function resetInput(){keys.clear();tapUntil=0;stickX=stickZ=lookX=lookY=0;fire=false;aim=false;moveX=moveZ=0;sprint=false;reload=false;document.querySelectorAll('.touchbuttons button').forEach(b=>b.classList.remove('active'))}
 function pointer(){if(touch||document.pointerLockElement===canvas)return;try{let q=canvas.requestPointerLock?.();q?.catch?.(()=>{})}catch{}}
 function enter(kind,id,code,snap){mode=kind;selfId=id;roomCode=code;connected=kind==='online';state=null;players.clear();field.reset();paused=false;scoreOpen=false;wasAlive=false;viewPlayer=null;pitch=-.12;resetInput();crouch=false;
  $('lobby').hidden=true;$('hud').hidden=false;$('scoreboard').hidden=true;$('pausemenu').hidden=true;$('invite').hidden=kind!=='online';$('roomtag').textContent=kind==='online'?'ROOM '+code:'PRACTICE';$('copy').hidden=kind!=='online';$('feed').replaceChildren();$('announcement').hidden=true;audioStart();applyState(snap,true);if(!touch){toast('Click the battlefield to capture the mouse. ESC to pause.')}else toast('Drag left to move, right to look.');}
@@ -58,14 +58,20 @@ function drawScores(){let div=$('scores');div.replaceChildren();let t=document.c
 function toggleScores(on){if(mode==='menu')return;scoreOpen=on;$('scoreboard').hidden=!on;if(on)drawScores()}
 function pauseGame(){if(mode==='menu')return;paused=true;resetInput();$('pausemenu').hidden=false;$('pausedesc').textContent=mode==='online'?'The room continues while you are paused.':'Practice is paused.';if(document.pointerLockElement)document.exitPointerLock()}
 function resume(){paused=false;$('pausemenu').hidden=true;audioStart();pointer()}
-function aimDelta(dx,dy){if(paused||mode==='menu')return;let sense=aim?.0018:.0027;if(touch)sense=aim?.0035:.005; yaw+=dx*sense;yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));pitch=clamp(pitch-dy*sense,-.76,.72)}
-function currentInput(p){let x=moveX+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=moveZ+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
+let tapUntil=0,stickX=0,stickZ=0,lookX=0,lookY=0;function aimDelta(dx,dy){if(paused||mode==='menu')return;let sense=aim?.0018:.0027;if(touch)sense=aim?.0035:.005; if(touch){lookX+=dx*sense;lookY+=dy*sense;return}yaw+=dx*sense;yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));pitch=clamp(pitch-dy*sense,-.76,.72)}
+function currentInput(p){let x=stickX+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=stickZ+(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
  let a=field.aim(p,yaw,pitch); // camera-center aim; the server owns all damage and wall tests.
  // Align shooting to the shoulder camera. Movement is still directed by the camera heading.
- return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim?a.yaw:yaw,pitch:fire||aim?a.pitch:pitch,sprint:!paused&&(sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim,fire:!paused&&fire,reload:!paused&&reload}}
+ return{mx:paused?0:clamp(x,-1,1),mz:paused?0:clamp(z,-1,1),heading:yaw,yaw:fire||aim||performance.now()<tapUntil?a.yaw:yaw,pitch:fire||aim||performance.now()<tapUntil?a.pitch:pitch,sprint:!paused&&(sprint||keys.has('ShiftLeft')||keys.has('ShiftRight')),crouch,aim,fire:!paused&&(fire||performance.now()<tapUntil),reload:!paused&&reload}}
 function loop(){let dt=Math.min(.08,field.engine.getDeltaTime()/1000||.016);let now=performance.now();
  if(mode==='menu'){field.menu(now/1000-bootTime)}else if(viewPlayer){
  let p=viewPlayer;
+ const response=1-Math.exp(-dt*46),lookResponse=1-Math.exp(-dt*83)
+ stickX+=(moveX-stickX)*response;stickZ+=(moveZ-stickZ)*response
+ yaw+=lookX*lookResponse; yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw))
+ pitch=clamp(pitch-lookY*lookResponse,-.76,.72)
+ lookX*=1-lookResponse;lookY*=1-lookResponse
+
  if(p.alive){let input=currentInput(p);if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;local.tick(1/30);simAccum-=1/30}
  const actor=local.players.get(selfId),alpha=simAccum*30;
  p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;
@@ -74,7 +80,7 @@ if(now-lastSent>45){applyState(local.snapshot());lastSent=now;reload=false}}else
  if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;
  p.x+=correctionX*k;p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if(now-lastSent>33&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
  field.view(viewPlayer,yaw,pitch,aim,dt); }else{field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
- for(let q of players.values()){let visual=q.id===selfId?{...viewPlayer,yaw,pitch,aim,crouch,moving:p.alive&&!paused&&(Math.hypot(moveX,moveZ)>.1||['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys.has(k))),sprint:sprint||keys.has('ShiftLeft')}:q;field.pose(visual,dt,q.id===selfId)}
+ for(let q of players.values()){let visual=q.id===selfId?{...viewPlayer,yaw,pitch,aim,crouch,moving:p.alive&&!paused&&(Math.hypot(moveX,moveZ)>.1||['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys.has(k))),sprint:viewPlayer.sprint}:q;field.pose(visual,dt,q.id===selfId)}
  field.stepRags(dt);field.stepEffects(dt);$('crosshair').style.opacity=p.alive&&!paused?'1':'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (aim?.66:1)+')';
  }
  field.scene.render();frame++;
@@ -91,11 +97,11 @@ window.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas)
 window.addEventListener('contextmenu',e=>{if(mode!=='menu')e.preventDefault()});
 document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas){lastPointerLock=performance.now();dragLook=null}else if(mode!=='menu'&&!touch&&performance.now()-lastPointerLock>500&&!paused)pauseGame()});
 let stick=null;const joy=$('joystick'),knob=joy.querySelector('i');
-function stickMove(e){let rect=joy.getBoundingClientRect(),x=e.clientX-(rect.left+rect.width/2),y=e.clientY-(rect.top+rect.height/2),r=rect.width*.35,l=Math.max(r,Math.hypot(x,y));const strength=clamp((Math.hypot(x,y)/r-.14)/.75,0,1),len=Math.hypot(x,y)||1;moveX=x/len*strength;moveZ=-y/len*strength;if(Math.abs(moveX)<.085)moveX=0;if(Math.abs(moveZ)<.085)moveZ=0;knob.style.transform='translate('+moveX*r+'px,'+(-moveZ*r)+'px)'}
+function stickMove(e){let rect=joy.getBoundingClientRect(),x=e.clientX-(rect.left+rect.width/2),y=e.clientY-(rect.top+rect.height/2),r=rect.width*.35,l=Math.max(r,Math.hypot(x,y));const strength=clamp((Math.hypot(x,y)/r-.09)/.84,0,1),len=Math.hypot(x,y)||1;moveX=x/len*strength;moveZ=-y/len*strength;knob.style.transform='translate('+moveX*r+'px,'+(-moveZ*r)+'px)'}
 joy.addEventListener('pointerdown',e=>{e.preventDefault();if(stick!==null)return;stick=e.pointerId;joy.setPointerCapture(stick);stickMove(e)});joy.addEventListener('pointermove',e=>{if(e.pointerId===stick)stickMove(e)});function stickEnd(e){if(e.pointerId===stick){stick=null;moveX=moveZ=0;knob.style.transform=''}}joy.addEventListener('pointerup',stickEnd);joy.addEventListener('pointercancel',stickEnd);
 const look=$('lookpad');let lookId=null,lx=0,ly=0;look.addEventListener('pointerdown',e=>{e.preventDefault();if(lookId!==null)return;lookId=e.pointerId;lx=e.clientX;ly=e.clientY;look.setPointerCapture(lookId)});look.addEventListener('pointermove',e=>{if(lookId!==e.pointerId)return;aimDelta(e.clientX-lx,e.clientY-ly);lx=e.clientX;ly=e.clientY});function lookEnd(e){if(e.pointerId===lookId)lookId=null}look.addEventListener('pointerup',lookEnd);look.addEventListener('pointercancel',lookEnd);
 function held(id,fn){let b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);fn(true);b.classList.add('active');audioStart()});for(let ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>{fn(false);b.classList.remove('active')})}
-held('fire',v=>fire=v);$('run').onclick=()=>{sprint=!sprint;$('run').classList.toggle('active',sprint)};$('aim').onclick=()=>{aim=!aim;$('aim').classList.toggle('active',aim)};$('crouch').onclick=()=>{crouch=!crouch;$('crouch').classList.toggle('active',crouch)};$('reload').onclick=()=>{reload=true;audioStart()};
+held('fire',v=>{fire=v;if(v)tapUntil=performance.now()+90});$('run').onclick=()=>{sprint=!sprint;$('run').classList.toggle('active',sprint)};$('aim').onclick=()=>{aim=!aim;$('aim').classList.toggle('active',aim)};$('crouch').onclick=()=>{crouch=!crouch;$('crouch').classList.toggle('active',crouch)};$('reload').onclick=()=>{reload=true;audioStart()};
 try{field=new Field(canvas);field.engine.runRenderLoop(loop);status(query.get('room')?'Invitation ready — choose your callsign and join.':'Ready — choose practice or a private room.');}catch(e){console.error(e);status(e.message+' Try a WebGL-capable browser.',true);$('practice').disabled=$('join').disabled=$('create').disabled=true}
 
 document.body.classList.toggle('touch',touch)
