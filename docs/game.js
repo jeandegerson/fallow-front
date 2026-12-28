@@ -1,4 +1,4 @@
-import {Field} from './world.js?v=5';
+import {Field} from './world.js?v=6';
 import {Match,move,clamp,angleDiff,WALLS,WORLD,spawn} from './sim.js';
 import {opponentInView} from './presentation.js?v=5';
 import {SERVER_URL} from './config.js';
@@ -115,7 +115,7 @@ if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=n
  }else field.pose(visual,dt,q.id===selfId)}
  field.stepRags(dt);field.stepEffects(dt);$('crosshair').style.opacity=p.alive&&!paused?'1':'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ ((aim?.66:1)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
  }
- field.scene.render();frame++;
+ field.stepWeather?.(now/1000,viewPlayer);field.scene.render();frame++;
 }
 $('practice').onclick=practice;$('join').onclick=()=>join($('room').value);$('create').onclick=()=>{$('room').value=randomCode();join($('room').value)};$('room').addEventListener('keydown',e=>{if(e.key==='Enter')join($('room').value)});$('pause').onclick=pauseGame;$('resume').onclick=resume;$('leave').onclick=()=>returnMenu();
 async function invite(){let url=new URL(location.href);url.search='';url.searchParams.set('room',roomCode);try{await navigator.clipboard.writeText(url.href);toast('Invitation copied: '+roomCode)}catch{toast('Room code: '+roomCode+' — share this code with friends.')}}$('invite').onclick=invite;$('copy').onclick=invite;
