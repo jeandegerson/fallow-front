@@ -1,6 +1,6 @@
-import {Field} from './world.js?v=3';
+import {Field} from './world.js?v=4';
 import {Match,move,clamp,angleDiff,WALLS,WORLD,spawn} from './sim.js';
-import {opponentInView} from './presentation.js?v=3';
+import {opponentInView} from './presentation.js?v=4';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;

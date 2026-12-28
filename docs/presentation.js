@@ -34,8 +34,9 @@ export function spring(value,velocity,target,dt,omega=18,damping=.68){
 export function strideSample(phase,running){
  const u=((phase%1)+1)%1,stance=.64-.16*running;
  if(u<stance)return {travel:1-2*u/stance,lift:0,roll:Math.max(0,(u/stance-.66)/.34),planted:true};
- const x=(u-stance)/(1-stance),ease=x*x*(3-2*x);
- return {travel:-1+2*ease,lift:Math.sin(Math.PI*x)**1.15,roll:Math.cos(Math.PI*x),planted:false};
+ const x=(u-stance)/(1-stance),ease=x*x*(3-2*x),tangent=-2*(1-stance)/stance;
+ const travel=-1+2*ease+tangent*(2*x*x*x-3*x*x+x);
+ return {travel,lift:Math.sin(Math.PI*x)**1.15,roll:Math.cos(Math.PI*x),planted:false};
 }
 // Joint geometry is an animation constraint, not a gameplay collision.
 export function twoBoneMid(a,b,hint,l1,l2){

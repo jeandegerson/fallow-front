@@ -48,3 +48,23 @@ test('two-bone articulation respects both segment lengths for bent reachable pos
  assert.ok(Math.abs(distance(b,m)-.32)<1e-9);
  assert.ok(m.z>.1);
 });
+import {garmentDefinition,writeGarment} from '../docs/garments.js';
+test('continuous garment remains one finite joint-following surface in a deep bend',()=>{
+ for(const arm of [true,false]){
+  const def=garmentDefinition(arm),out=new Float32Array(def.uvs.length/2*3);
+  writeGarment(def,{x:0,y:.8,z:0},{x:0,y:.4,z:.1},{x:0,y:.5,z:.45},out);
+  assert.ok(out.every(Number.isFinite));assert.ok(def.indices.every(i=>i>=0&&i<out.length/3));
+  for(let i=0;i<def.profile.length;i++){
+   const a=i*(def.N+1)*3,b=(i*(def.N+1)+def.N)*3;
+   assert.ok(Math.hypot(out[a]-out[b],out[a+1]-out[b+1],out[a+2]-out[b+2])<1e-6);
+  }
+ }
+});
+test('swing velocity joins the planted step continuously',()=>{
+ for(const r of [0,.5,1]){
+  const e=.000001,s=.64-.16*r;
+  const l=(strideSample(s,r).travel-strideSample(s-e,r).travel)/e;
+  const next=(strideSample(s+e,r).travel-strideSample(s,r).travel)/e;
+  assert.ok(Math.abs(l-next)<.001);
+ }
+});
