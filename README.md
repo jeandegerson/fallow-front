@@ -1,4 +1,4 @@
-# Fallow Front
+# Rifleman at the Front
 An original 1944-set, lo-fi third-person multiplayer browser game. Fictional village and factions; no imported game assets.
 
 ## Play
@@ -22,3 +22,5 @@ Build 11 balances fictional avatar hit regions (head 100, helmet 70, chest 42, l
 Build 12 adds crouched running at 4.55 game units/s (full joystick or Shift while crouched). CPU navigation uses validated map shelter markers, short shelter pauses, recent perception and bounded transitions back to ordinary movement. Cover selection is staggered and uses existing collision geometry; decorative scenery remains non-colliding.
 
 Build 14 is a visual-only refinement. The original low-running cycle draws artistic reference from [Player Motion's crouch-run preview](https://playermotion.games/animations/stealth-sneaking/crouch-run) and [Animation Mentor's run cycle tutorial](https://www.animationmentor.com/blog/animating-dynamic-run-cycles/). No asset or motion data was copied or downloaded; the game retains its original procedural rig and movement rules.
+
+Build 15 renames the public game while preserving its established URL and multiplayer service. The period-inspired field-office menu is an original low-poly still rendered from `art/menu-room.html` and `art/menu-room.js`, using the project's existing texture functions and fictional village map. Its background is a small WebP; the battlefield renderer starts only on entering a game and stops on returning to the menu. The visual reference is the 2002 Allied Assault briefing-room aesthetic ([reference](https://lutris.net/games/medal-of-honor-allied-assault/)); no graphics, logos, or music from that title are used.

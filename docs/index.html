@@ -2,29 +2,29 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#171c17"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Fallow Front — 1944</title>
-<link rel="stylesheet" href="style.css?v=13"><script src="https://cdn.babylonjs.com/babylon.js"></script>
+<meta name="theme-color" content="#242820"><link rel="manifest" href="manifest.webmanifest?v=15"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Rifleman at the Front — 1944</title>
+<link rel="stylesheet" href="style.css?v=15">
 </head>
-<body>
-<canvas id="world" aria-label="Fallow Front 3D battlefield"></canvas>
+<body class="menu-mode">
+<canvas id="world" aria-label="Rifleman at the Front 3D battlefield"></canvas>
 <div id="grain"></div><div class="vignette"></div>
 <main id="lobby">
-  <header class="brand"><div class="mark"><i></i><i></i><i></i></div><span>FALLOW FRONT</span><span class="edition">FIELD BUILD 14</span></header>
+  <header class="menu-overline">Western Front <span>·</span> Autumn 1944</header>
   <div class="intro">
-    <div class="overline"><span class="dot"></span> WESTERN FRONT / AUTUMN 1944</div>
-    <h1>FALLOW<br>FRONT<span>.</span></h1>
-    <p class="premise">An empty village. A fractured front.<br>Every street has a story.</p>
+    <div class="menu-title">
+      <h1>Rifleman <span>at the Front</span></h1>
+      <div class="title-rule"><i></i><b>1944</b><i></i></div>
+    </div>
     <div class="form">
-      <label for="callsign">CALLSIGN</label><input id="callsign" maxlength="20" placeholder="Rifleman" autocomplete="off">
-      <button id="practice" class="primary"><span>Solo practice</span><small>Against AI soldiers</small><b>›</b></button>
-      <div class="or"><span></span> OR PLAY WITH FRIENDS <span></span></div>
-      <div class="joinrow"><input id="room" maxlength="8" placeholder="Room code" autocomplete="off" autocapitalize="characters"><button id="join">Join</button></div>
-      <button id="create" class="secondary">Create a private room <b>+</b></button>
-      <a class="soundcredits" href="audio-credits.md" target="_blank" rel="noopener">Sound recording credits</a>
-      <div id="status" role="status">Preparing battlefield…</div>
+      <div class="callrow"><label for="callsign">Callsign</label><input id="callsign" maxlength="20" placeholder="Rifleman" autocomplete="off"></div>
+      <button id="practice" class="menu-action" disabled><span>Practice</span><small>Against AI soldiers</small></button>
+      <div class="menu-divider">Multiplayer</div>
+      <button id="create" class="menu-action" disabled><span>Host a private game</span></button>
+      <div class="joinrow"><input id="room" maxlength="8" aria-label="Room code" placeholder="Room code" autocomplete="off" autocapitalize="characters"><button id="join" disabled>Join</button></div>
+      <div id="status" role="status">Preparing menu…</div>
     </div>
   </div>
-  <footer><span>ST. AUBIN SECTOR • FICTIONAL BATTLEFIELD</span><span>WASD + MOUSE / TOUCH SUPPORT · <a href="audio-credits.md" target="_blank" rel="noopener">Audio credits</a></span></footer>
+  <footer class="menu-footer"><span>Field Build 15</span><a href="audio-credits.md" target="_blank" rel="noopener">Sound credits</a></footer>
 </main>
 <div id="hud" hidden>
  <div class="topbar"><div class="team blue"><b id="score0">0</b><span>ABLE</span></div><div class="time"><span id="roomtag">PRACTICE</span><b id="clock">08:00</b><span>FIRST TO 25</span></div><div class="team red"><b id="score1">0</b><span>EMBER</span></div></div>
@@ -40,7 +40,8 @@
  <div id="pausemenu" hidden><div class="pausecard"><h2>Paused</h2><p id="pausedesc">Click resume to return to the battlefield.</p><button id="resume" class="primary">Resume</button><button id="copy" class="secondary">Copy invitation link</button><button id="leave" class="secondary">Return to main menu</button><div class="controlnote">WASD MOVE · MOUSE LOOK · LMB FIRE · RMB AIM · SHIFT RUN · SPACE JUMP · C CROUCH · R RELOAD · TAB REPORT</div></div></div>
  <div id="toast" role="status"></div>
 </div>
-<button id="wide">Full screen</button><div id="rotate">Turn your device sideways to play</div><button id="tip" hidden>For full screen, open this page in Safari, tap Share → Add to Home Screen, then launch Fallow Front from its icon. Tap to dismiss.</button><noscript>This game requires JavaScript and WebGL.</noscript>
-<script type="module" src="game.js?v=14"></script>
+<button id="wide">Full screen</button><div id="rotate">Turn your device sideways to play</div><button id="tip" hidden>For full screen, open this page in Safari, tap Share → Add to Home Screen, then launch Rifleman at the Front from its icon. Tap to dismiss.</button><noscript>This game requires JavaScript and WebGL.</noscript>
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+<script type="module" src="game.js?v=15"></script>
 </body>
 </html>

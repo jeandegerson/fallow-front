@@ -53,3 +53,80 @@ html,body{height:100dvh;overscroll-behavior:none}body{--l:max(12px,env(safe-area
 #crosshair{opacity:.45;transition:opacity .12s ease;pointer-events:none}
 .touch #aim:not(.active){opacity:.5}
 .touch #aim.active{opacity:1}
+
+/* Original, pre-rendered field office; the menu itself requires no WebGL. */
+body.menu-mode #world{visibility:hidden}
+body.menu-mode #grain,body.menu-mode .vignette{visibility:hidden}
+#lobby,.touch #lobby{
+ padding:clamp(22px,4.5vw,70px);
+ padding-left:max(clamp(22px,4.5vw,70px),env(safe-area-inset-left));
+ padding-right:max(clamp(22px,4.5vw,70px),env(safe-area-inset-right));
+ color:#e6dfcb;
+ background:linear-gradient(90deg,rgba(16,20,17,.95) 0%,rgba(20,24,20,.87) 28%,rgba(22,26,21,.44) 47%,rgba(17,20,17,.04) 72%),
+ linear-gradient(0deg,rgba(17,20,17,.45),transparent 28%,transparent 77%,rgba(12,15,12,.25)),
+ url('menu-room.webp?v=15') center 53%/cover no-repeat,#363a30;
+ display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;
+}
+#lobby .menu-overline{font-family:Georgia,"Times New Roman",serif;font-size:clamp(11px,1.1vw,15px);color:#bcb79e;letter-spacing:.16em;text-transform:uppercase;font-weight:normal}
+#lobby .menu-overline span{margin:0 .45em;color:#9b9275}
+#lobby .intro{width:min(48%,525px);max-width:none;margin:auto 0;padding:18px 0 12px}
+#lobby .menu-title{width:100%;max-width:520px;margin:0 0 clamp(20px,4vh,39px)}
+#lobby h1{margin:0;color:#ded6b9;font-family:Georgia,"Times New Roman",serif;font-size:clamp(40px,6.5vw,96px);font-weight:700;text-transform:uppercase;letter-spacing:-.035em;line-height:.93;text-shadow:0 1px 0 #fbecd38c,2px 4px 3px #000c;transform:none;font-stretch:normal}
+#lobby h1 span{display:block;color:#c1b597;font-size:.45em;font-weight:400;letter-spacing:.12em;line-height:1.25;margin-top:.26em;text-shadow:1px 2px 2px #000}
+#lobby .title-rule{display:flex;align-items:center;gap:10px;width:96%;max-width:435px;margin-top:13px;color:#a89a7d;font-family:Georgia,serif;font-size:11px;letter-spacing:.22em}
+#lobby .title-rule i{height:1px;flex:1;background:linear-gradient(90deg,#756c50,#b0a180)}#lobby .title-rule i:last-child{background:linear-gradient(90deg,#b0a180,#756c50)}
+#lobby .title-rule b{font-weight:normal}
+#lobby .form{width:min(100%,365px);display:flex;flex-direction:column;gap:9px}
+#lobby .callrow{display:flex;align-items:center;gap:13px;margin-bottom:1px}
+#lobby .callrow label{font:400 13px Georgia,"Times New Roman",serif;color:#c9c1a7;letter-spacing:.03em;margin:0;white-space:nowrap}
+#lobby input{font-family:Georgia,"Times New Roman",serif;font-size:16px;color:#eee5cf;border:1px solid #817962;box-shadow:inset 1px 2px 3px #0009;background:#24271ee8;padding:9px 10px;border-radius:0;min-height:44px}
+#lobby input::placeholder{color:#a8a18c}
+#lobby .menu-action,#lobby .joinrow button{min-height:45px;border:1px solid #a09576;border-top-color:#bbb08c;border-bottom-color:#322e22;box-shadow:inset 0 0 0 2px #877d5942,1px 2px 3px #0008;background:linear-gradient(#505a3d,#38442e);color:#eee5cc;font:400 18px Georgia,"Times New Roman",serif;text-shadow:1px 1px 2px #151a10;border-radius:0;padding:8px 14px;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:10px}
+#lobby .menu-action small{font:400 11px Georgia,serif;color:#c6c3ad;text-align:right}
+#lobby .menu-action:hover,#lobby .joinrow button:hover{filter:brightness(1.15);background:linear-gradient(#68704b,#4a5637)}
+#lobby .menu-action:disabled,#lobby .joinrow button:disabled{opacity:.53;cursor:wait}
+#lobby .menu-divider{font:400 11px Georgia,"Times New Roman",serif;text-transform:uppercase;letter-spacing:.14em;color:#b4ac92;display:flex;align-items:center;gap:10px;margin:6px 0 0}
+#lobby .menu-divider:after{content:"";height:1px;background:#7c785d91;flex:1}
+#lobby .joinrow{display:flex;gap:7px}
+#lobby .joinrow button{min-width:75px;justify-content:center;font-size:17px;padding:8px 12px}
+#lobby #status{font:400 12px Georgia,"Times New Roman",serif;color:#b4b19b;min-height:15px;margin:2px 0 0;line-height:1.25}
+#lobby #status.error{color:#e3ac91}
+#lobby .menu-footer{display:flex;justify-content:space-between;align-items:center;font:400 11px Georgia,serif;letter-spacing:.08em;color:#a9a28e;gap:15px;text-transform:uppercase}
+#lobby .menu-footer a{color:#c5bda7;text-decoration:none;border-bottom:1px solid #a69b8059}
+body.menu-mode #wide{font:400 13px Georgia,serif;border-color:#777761;background:#282e23cc;color:#ddd7c3;box-shadow:1px 2px 3px #0005}
+@media (orientation:landscape) and (max-height:520px){
+ #lobby,.touch #lobby{padding:clamp(12px,3vh,19px) max(24px,env(safe-area-inset-right)) max(9px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));}
+ #lobby .menu-overline{font-size:10px;letter-spacing:.13em}
+ #lobby .intro{width:min(45%,395px);padding:7px 0 4px;margin:auto 0}
+ #lobby .menu-title{margin:0 0 11px}
+ #lobby h1{font-size:clamp(38px,6.1vw,57px)}
+ #lobby h1 span{font-size:.46em;margin-top:.13em}
+ #lobby .title-rule{margin-top:5px;font-size:9px}
+ #lobby .form{width:min(100%,330px);gap:6px}
+ #lobby input{min-height:38px;padding:6px 9px}
+ #lobby .menu-action,#lobby .joinrow button{min-height:40px;font-size:16px;padding:5px 10px}
+ #lobby .menu-divider{margin:2px 0 0;font-size:10px}
+ #lobby #status{font-size:10px;min-height:12px}
+ #lobby .menu-footer{font-size:9px}
+}
+@media (orientation:portrait){
+ #lobby,.touch #lobby{
+ background:linear-gradient(180deg,rgba(18,22,18,.84),rgba(22,25,22,.27) 39%,rgba(17,22,17,.80) 65%,rgba(18,22,18,.98) 95%),url('menu-room.webp?v=15') 67% 38%/cover no-repeat,#30372d;
+ padding:max(18px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(17px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left))}
+ #lobby .menu-overline{text-align:left;font-size:11px;letter-spacing:.12em}
+ #lobby .intro{flex:1;width:100%;max-width:400px;margin:0 auto;display:flex;flex-direction:column;justify-content:space-between;padding:36px 0 18px}
+ #lobby .menu-title{margin:0 auto 18px;text-align:center;max-width:390px}
+ #lobby h1{font-size:clamp(38px,11.3vw,70px)}
+ #lobby h1 span{font-size:.43em}
+ #lobby .title-rule{max-width:310px;margin:12px auto 0}
+ #lobby .form{width:100%;margin: min(20vh,130px) auto 0}
+ #lobby .menu-footer{font-size:10px}
+}
+@media (orientation:portrait) and (max-height:640px){
+ #lobby .intro{padding:20px 0 10px}
+ #lobby .form{margin:30px auto 0}
+ #lobby .title-rule{margin-top:7px}
+}
+/* Override the old two-column compact lobby and portrait-only play overlay. */
+#lobby .intro{display:flex;flex-direction:column;gap:0}
+body.menu-mode #rotate{display:none}
