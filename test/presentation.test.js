@@ -68,3 +68,28 @@ test('swing velocity joins the planted step continuously',()=>{
   assert.ok(Math.abs(l-next)<.001);
  }
 });
+import {comingWorldGait} from '../docs/tcw-gait.js';
+test('Coming World v1.103 gait reproduces its walking joint angles and pelvis height',()=>{
+ const deg=Math.PI/180;
+ let f={phase:Math.PI/2,stride:1};
+ let g=comingWorldGait(f,1,0,0);
+ assert.ok(Math.abs(g.body.y-.799)<1e-9);
+ assert.ok(Math.abs(g.legs[0].hip-25*deg)<1e-9);
+ assert.ok(Math.abs(g.legs[1].hip+25*deg)<1e-9);
+ f={phase:0,stride:1};g=comingWorldGait(f,1,0,0);
+ assert.ok(Math.abs(g.legs[1].hip+24*deg)<1e-9);
+ assert.ok(Math.abs(g.legs[1].knee-47*deg)<1e-9);
+});
+test('Coming World sprint reproduces its forward lean, knee solution and cadence',()=>{
+ const f={phase:0,stride:1};let g=comingWorldGait(f,1,1,0);
+ assert.equal(g.run,1);assert.ok(Math.abs(g.body.pitch-.23)<1e-9);
+ assert.ok(Math.abs(g.body.y-(.813-.009-.043))<1e-9);
+ // Formula from the original forward leg pose at zero phase.
+ const expected=2*Math.acos(Math.min(1,(g.body.y-.06*Math.cos(.23)-.072)/.728));
+ assert.ok(Math.abs(g.legs[0].knee-expected)<1e-9);
+ for(const hz of [30,60,120]){
+  const p={phase:0,stride:1};for(let i=0;i<hz;i++)comingWorldGait(p,1,1,1/hz);
+  assert.ok(Math.abs(p.phase-(13.1%(2*Math.PI)))<1e-9);
+  comingWorldGait(p,0,0,.25);assert.equal(p.stride,0);
+ }
+});
