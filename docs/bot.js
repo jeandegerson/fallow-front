@@ -3,7 +3,7 @@ import {avatarProfile} from './cover-pose.js?v=28';
 // Fictional NPC behaviour for this particular game map.
 // All movement is passed through the same player input and collision code.
 import {NavGrid} from './nav.js?v=11';
-import {makeShelters,sheltered,chooseShelter} from './cover.js?v=33';
+import {makeShelters,sheltered,chooseShelter} from './cover.js?v=34';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -100,30 +100,74 @@ export class BotBrains{
   for(let i=1;i<=12;i++)advanceThrowable(g,g.flight*i/12,this.walls,this.rayBox);
   return dist(g,q)<2.8&&!players.some(f=>f.alive&&f.team===p.team&&dist(g,f)<4.5);
  }
+ // Keep reports local. A second-hand sighting can guide a search but cannot
+ // refresh itself, grant visibility, or authorize a shot.
+ coordinate(p,s,players,friends,clock){
+  const squad=players.filter(q=>q.bot&&q.alive&&!q.wounded&&q.team===p.team);
+  const rank=squad.indexOf(p),wing=rank%2===1;
+  const partner=squad[wing?rank-1:rank+1];
+  if(!s.target){
+   for(const q of friends){
+    const report=!q.wounded&&this.states.get(q.id)?.memory;
+    if(report&&!report.shared&&clock-report.at<1.2&&report.at>(s.memory?.at??-1)
+       &&report.at>(s.heardAt??-1)){
+     s.memory={...report,shared:true};s.heardAt=report.at;
+    }
+   }
+  }
+  return {partner,wing,side:rank%4<2?1:-1};
+ }
+ offsetGoal(p,goal,side,width,back){
+  const d=Math.max(1,dist(p,goal)),x=(goal.x-p.x)/d,z=(goal.z-p.z)/d;
+  this.ensureNav();
+  for(const sign of [side,-side]){
+   const candidate={x:goal.x+sign*z*width-x*back,z:goal.z-sign*x*width-z*back};
+   if(this.nav.clear(candidate,candidate,.55))return candidate;
+  }
+  return {x:goal.x,z:goal.z};
+ }
+ laneClear(p,e,players){
+  const dx=e.x-p.x,dz=e.z-p.z,len=dx*dx+dz*dz;
+  return !players.some(q=>{
+   if(q===p||q.team!==p.team||!q.alive||!len)return false;
+   const t=((q.x-p.x)*dx+(q.z-p.z)*dz)/len;
+   return t>0&&t<1&&Math.hypot(q.x-p.x-t*dx,q.z-p.z-t*dz)<.55;
+  });
+ }
  decide(p,s,players,clock){
   const friends=[],seen=[];
   for(const q of players){if(q.id===p.id||!q.alive)continue;if(q.team===p.team){if(dist(p,q)<16)friends.push(q)}else if(this.sense(p,q))seen.push(q)}
-  seen.sort((a,b)=>dist(p,a)-dist(p,b));
-  let e=seen.find(q=>q.id===s.target&&dist(p,q)<dist(p,seen[0])+3)||seen[0];
+  const priority=q=>dist(p,q)+(q.wounded?40:0);
+  seen.sort((a,b)=>priority(a)-priority(b));
+  let e=seen.find(q=>q.id===s.target&&priority(q)<priority(seen[0])+3)||seen[0];
   if(e){
    if(s.target!==e.id||!s.memory||clock-s.memory.at>.4)s.reactAt=clock+.22+this.rng()*.32;
    s.target=e.id;s.memory={id:e.id,x:e.x,z:e.z,y:e.y||0,crouch:e.crouch,at:clock};
   }else{s.target=null;if(s.memory&&clock-s.memory.at>5)s.memory=null}
+  const {partner,wing,side}=this.coordinate(p,s,players,friends,clock);
   const old=s.mode,injured=p.hp<s.lastHP;
   const needsRecovery=p.reloadUntil>clock||p.ammo===0||(p.hp<32&&p.hp<s.lastHP);
   if(needsRecovery&&clock>=s.lockUntil){
    s.mode='regroup';s.lockUntil=clock+1.4+this.rng()*.65;
-   const friend=friends.filter(q=>dist(p,q)>3).sort((a,b)=>dist(p,a)-dist(p,b))[0];
+   const friend=friends.filter(q=>!q.wounded&&dist(p,q)>3).sort((a,b)=>dist(p,a)-dist(p,b))[0];
    s.goal=friend?{x:friend.x,z:friend.z}:this.patrolGoal(p,s);
   }else if(s.mode==='regroup'&&clock<s.lockUntil){/* finish this short movement instead of changing direction every tick */}
   else if(e){
    const d=dist(p,e),range=p.classId==='sniper'?25:p.classId==='assault'?10:15;
    s.mode=d<range?'engage':'approach';
-   s.goal=d<range?null:{x:e.x,z:e.z};
-  }else if(s.memory&&dist(p,s.memory)>1.6){s.mode='investigate';s.goal={x:s.memory.x,z:s.memory.z}}
+   const support=friends.some(q=>!q.wounded&&this.states.get(q.id)?.target===e.id);
+   const flank=support&&p.classId!=='sniper'&&(wing||p.classId==='assault');
+   s.goal=d<range?null:flank?this.offsetGoal(p,e,wing?side:-side,6,range*.65):{x:e.x,z:e.z};
+  }else if(s.memory&&dist(p,s.memory)>1.6){s.mode='investigate';s.goal=s.memory.shared?this.offsetGoal(p,s.memory,wing?side:-side,4,1):{x:s.memory.x,z:s.memory.z}}
   else{
    s.mode='explore';s.memory=null;
    if(old!=='explore'||!s.goal||dist(p,s.goal)<2){s.patrol=(s.patrol+3)%PATROL.length;s.goal=this.patrolGoal(p,s)}
+  }
+  // Pairs share a patrol destination but take separate lanes.
+  if(wing&&partner&&s.mode==='explore'&&dist(p,partner)<22){
+   const lead=this.states.get(partner.id);
+   if(lead?.mode==='explore'&&lead.goal&&dist(p,lead.goal)>6)
+    s.goal=this.offsetGoal(partner,lead.goal,side,3.6,2);
   }
   s.visible=e?{id:e.id,x:e.x,z:e.z,y:e.y||0,crouch:e.crouch}:null;
   s.lookBias=(this.rng()-.5)*.058;s.heightBias=(this.rng()-.5)*.040;
@@ -259,7 +303,7 @@ export class BotBrains{
   const yaw=p.yaw+clamp(diff(desired,p.yaw),-dt*5.5,dt*5.5);
   const pitch=engage?Math.atan2(b.torso-a.actionHeight,Math.hypot(dxAim,dzAim))+s.heightBias:0;
   const ready=engage&&e&&clock>=s.reactAt&&Math.abs(diff(desired,yaw))<.11&&!p.reloadUntil&&
-   (mobile||Math.hypot(p.vx||0,p.vz||0)<.8)&&Math.sin(clock*2.8+s.patrol)>(mobile?.32:-.25)&&this.clearShot(p,e);
+   (mobile||Math.hypot(p.vx||0,p.vz||0)<.8)&&Math.sin(clock*2.8+s.patrol)>(mobile?.32:-.25)&&this.clearShot(p,e)&&this.laneClear(p,e,players);
   const jump=s.jump||0;s.jump=0;
   return {heading:peek?yaw:travel,yaw,pitch,mx:peek?s.cover.side:0,mz:clamp(here,0,1),aim:engage&&!mobile,
    fire:!!ready,jump,reload:p.ammo===0||s.mode==='regroup'&&p.ammo<4,

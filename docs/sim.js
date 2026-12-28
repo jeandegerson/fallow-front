@@ -1,8 +1,8 @@
-import {transportInput,fleet,drive,leave,hitCar,damage} from './jeep.js?v=33';
+import {transportInput,fleet,drive,leave,hitCar,damage} from './jeep.js?v=34';
 import {depots,withinSupply} from './supply.js';
 import {THROWABLE_COUNT,chargeFraction,newThrowable,advanceThrowable,virtualBlastHP} from './throwable-game.js?v=21';
 import {equipment,classId,botClass,loadout} from './classes.js?v=18';
-import {BotBrains} from './bot.js?v=33';
+import {BotBrains} from './bot.js?v=34';
 import {updateCoverPose,avatarProfile,coverLeanInput} from './cover-pose.js?v=28';
 // Shared game rules: browser practice and authoritative multiplayer server.
 export const WORLD={x:62,z:56};
@@ -125,7 +125,7 @@ export function patient(p,players,walls=WALLS){
 const medical=()=>({wounded:false,kits:1,healing:null,progress:0});
 export function player(id,name,team,index=0,bot=false,role='rifleman'){const c=classId(role);return{id,name,team,classId:c,...spawn(team,index),pitch:0,hp:100,...medical(),alive:true,...loadout({team,classId:c}),slot:'rifle',grenadeCount:THROWABLE_COUNT,throwStart:null,throwCharge:0,throwConsumed:0,kills:0,deaths:0,bot,input:{},nextFire:0,fireConsumed:0,cycleUntil:0,reloadUntil:0,respawnAt:0,invuln:0,moving:false,vx:0,vz:0,y:0,vy:0,jumpToken:0,helmet:true,coverDepth:0,coverRise:0,coverLean:0,coverLeanActive:false,coverNearby:false,coverId:-1,coverNX:0,coverNZ:0}}
 export class Match {
- constructor(code,rng=Math.random,vehicles=false){this.vehicles=vehicles;this.rng=rng;this.resetCover();this.code=code;this.players=new Map;this.events=[];this.cars=this.vehicles?fleet():[];this.grenades=[];this.throwSerial=0;this.clock=0;this.score=[0,0];this.round=480;this.over=false;}
+ constructor(code,rng=Math.random,vehicles=false){this.vehicles=vehicles;this.rng=rng;this.resetCover();this.code=code;this.players=new Map;this.events=[];this.cars=this.vehicles?fleet():[];this.grenades=[];this.throwSerial=0;this.clock=0;this.score=[0,0];}
  add(id,name,bot=false,team=null,role=null){if(team!==0&&team!==1){let counts=[0,0];for(let p of this.players.values())counts[p.team]++;team=counts[0]<=counts[1]?0:1}let index=[...this.players.values()].filter(q=>q.team===team).length;let p=player(id,name,team,this.players.size,bot,role??(bot?botClass(index):'rifleman'));p.invuln=this.clock+1.7;this.players.set(id,p);return p}
  resetCover(){
   this.broken=[];this.walls=WALLS;this.obstacles=[...WALLS,...roadside];
@@ -142,8 +142,8 @@ export class Match {
  unseat(id){leave(this,this.players.get(id),this.block,true)}
  remove(id){this.unseat(id);this.players.delete(id);this.brains.reset(id)}
  input(id,i){let p=this.players.get(id);if(!p||!i||typeof i!=='object')return;const n=(v,low,high)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,low,high):0;p.input={ride:n(i.ride,0,1e12),light:n(i.light,0,1e12),mx:n(i.mx,-1,1),mz:n(i.mz,-1,1),yaw:n(i.yaw,-Math.PI*4,Math.PI*4),pitch:n(i.pitch,-.9,.9),heading:typeof i.heading==='number'?n(i.heading,-Math.PI*4,Math.PI*4):n(i.yaw,-Math.PI*4,Math.PI*4),heal:!!i.heal,slot:i.slot==='kit'?'kit':i.slot==='grenade'?'grenade':'rifle',throwing:!!i.throwing,throwToken:Number.isSafeInteger(i.throwToken)&&i.throwToken>0&&i.throwToken<=2147483647?i.throwToken:0,aim:!!i.aim,crouch:!!i.crouch,sprint:!!i.sprint,fire:!!i.fire,fireToken:Number.isSafeInteger(i.fireToken)&&i.fireToken>0&&i.fireToken<=2147483647?i.fireToken:0,reload:!!i.reload,jump:Number.isSafeInteger(i.jump)&&i.jump>0&&i.jump<=2147483647?i.jump:0}}
- tick(dt){this.clock+=dt;if(this.over){if(this.clock>=this.resetAt)this.restart();else return}
- drive(this,dt,this.block,this.obstacles);this.round=Math.max(0,this.round-dt);
+ tick(dt){this.clock+=dt;
+ drive(this,dt,this.block,this.obstacles);
  for(let p of this.players.values()){
  if(!p.alive){if(this.clock>=p.respawnAt){Object.assign(p,spawn(p.team,Math.floor(this.rng()*5)),{hp:100,...medical(),alive:true,...loadout(p),grenadeCount:THROWABLE_COUNT,slot:'rifle',throwStart:null,throwCharge:0,nextFire:0,cycleUntil:0,reloadUntil:0,invuln:this.clock+2,pitch:0,input:{},moving:false,vx:0,vz:0,y:0,vy:0,coverDepth:0,coverRise:0,coverLean:0,coverLeanActive:false,coverNearby:false,coverId:-1,coverNX:0,coverNZ:0});this.brains.reset(p.id);this.events.push({type:'spawn',id:p.id})}continue}
  if(p.stunned>this.clock)continue;
@@ -197,7 +197,6 @@ export class Match {
  }else if(q.hp===0){q.wounded=false;q.alive=false;q.moving=false;q.vx=q.vz=q.vy=0;q.deaths++;q.respawnAt=this.clock+4;p.kills++;this.score[p.team]++;this.events.push({type:'down',id:q.id,by:p.id,x:q.x,y:q.y||0,z:q.z,yaw:q.yaw,dx:r.dx,dz:r.dz})}}}
  }
  this.updateThrowables();for(const p of this.players.values())if(p.car!=null&&(!p.alive||p.wounded))this.unseat(p.id);
- if(this.round<=0||Math.max(...this.score)>=25){this.over=true;this.resetAt=this.clock+8;this.events.push({type:'end',score:[...this.score]})}
  }
 
  updateThrowables(){
@@ -221,6 +220,6 @@ export class Match {
   }
   this.grenades=active;
  }
- snapshot(drain=true){return{type:'state',broken:this.broken,cars:this.cars,clock:this.clock,round:this.round,score:this.score,over:this.over,grenades:this.grenades.map(({id,x,y,z,settled})=>({id,x,y,z,settled})),players:[...this.players.values()].map(({input,nextFire,aiTimer,aiSide,...p})=>p),events:drain?this.events.splice(0):[]}}
- restart(){for(const p of this.players.values())this.unseat(p.id);this.resetCover();this.cars=this.vehicles?fleet():[];this.grenades=[];this.score=[0,0];this.round=480;this.over=false;let n=0;for(let p of this.players.values()){Object.assign(p,player(p.id,p.name,p.team,n++,p.bot,p.classId),{invuln:this.clock+2,jumpToken:p.jumpToken||0,throwConsumed:p.throwConsumed||0})}this.events.push({type:'reset'})}
+ snapshot(drain=true){return{type:'state',broken:this.broken,cars:this.cars,clock:this.clock,score:this.score,grenades:this.grenades.map(({id,x,y,z,settled})=>({id,x,y,z,settled})),players:[...this.players.values()].map(({input,nextFire,aiTimer,aiSide,...p})=>p),events:drain?this.events.splice(0):[]}}
+ restart(){for(const p of this.players.values())this.unseat(p.id);this.resetCover();this.cars=this.vehicles?fleet():[];this.grenades=[];this.score=[0,0];let n=0;for(let p of this.players.values()){Object.assign(p,player(p.id,p.name,p.team,n++,p.bot,p.classId),{invuln:this.clock+2,jumpToken:p.jumpToken||0,throwConsumed:p.throwConsumed||0})}this.events.push({type:'reset'})}
 }

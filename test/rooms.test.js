@@ -55,7 +55,7 @@ test('private rooms, shared state, brief inputs and disconnects',{timeout:8000},
  const next=await client();
  next.ws.send(JSON.stringify({type:'resume',token:seat.token}));
  const resumed=await next.wait(m=>m.type==='joined');
- assert.equal(resumed.id,seat.id);
+ assert.equal(resumed.id,seat.id);assert.equal(resumed.host,true);
  assert.equal(resumed.state.players.length,1);
  assert.ok(resumed.state.clock-seat.state.clock<.2);
  assert.equal(resumed.state.players[0].classId,'sniper');
@@ -93,6 +93,27 @@ test('public lobby requires names, lists matches and admits players without appr
  assert.notEqual(guest.msg.team,owner.msg.team);
  assert.equal((await list())[0].requiredTeam,null);
  assert.equal((await list())[0].online,2);
+ assert.equal(owner.msg.host,true);assert.equal(guest.msg.host,false);
+ const army=(client,team,delta)=>client.ws.send(JSON.stringify({type:'army',team,delta}));
+ const watch=async(client,predicate)=>{
+  for(;;){
+   const s=JSON.parse((await once(client.ws,'message'))[0]);
+   if(s.type==='state'&&predicate(s))return s;
+  }
+ };
+ army(guest,0,1);
+ await watch(guest,()=>true);
+ assert.equal((await list())[0].seats,2);
+ army(owner,0,1);army(owner,1,1);
+ const snap=await watch(guest,s=>s.players.length===4);
+ assert.deepEqual(snap.players.filter(p=>p.bot).map(p=>p.team),[0,1]);
+ for(let i=0;i<8;i++)army(owner,0,1);
+ await watch(owner,s=>s.players.length===8);
+ assert.equal((await list())[0].requiredTeam,1);
+ for(let i=0;i<7;i++)army(owner,0,-1);
+ army(owner,1,-1);
+ const remaining=await watch(guest,s=>s.players.length===2);
+ assert.ok(remaining.players.every(p=>!p.bot));
  const seats=[owner,guest];
  seats.push(...await Promise.all(Array.from({length:10},(_,n)=>deploy('Player '+n,r.id))));
  assert.equal((await list())[0].seats,12);
@@ -102,6 +123,9 @@ test('public lobby requires names, lists matches and admits players without appr
   ws.send(JSON.stringify({type:'leave'}));ws.close();await once(ws,'close');
  }));
  assert.deepEqual(await list(),[]);
+ const solo=await deploy('Solo');
+ army(solo,1,1);await watch(solo,s=>s.players.length===2);
+ solo.ws.send(JSON.stringify({type:'leave'}));solo.ws.close();await once(solo.ws,'close');
  assert.equal((await deploy('Late',r.id)).msg.type,'error');
  assert.deepEqual(await list(),[]);
 });

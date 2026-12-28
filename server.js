@@ -23,7 +23,7 @@ const server=http.createServer(async(req,res)=>{
   });
   res.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':'*','Cache-Control':'no-store'}).end(JSON.stringify(list));return;
  }
- if(path==='/health'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,rooms:rooms.size,players:clients.size,build:33}));return}
+ if(path==='/health'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,rooms:rooms.size,players:clients.size,build:34}));return}
  const name=path==='/'?'index.html':path.slice(1);
  if(!/^[a-zA-Z0-9_.-]+$/.test(name)){res.writeHead(404).end();return}
  try{let b=await readFile(resolve(root,name));res.writeHead(200,{'Content-Type':types[extname(name)]||'application/octet-stream','X-Content-Type-Options':'nosniff'}).end(b)}catch{res.writeHead(404).end('Not found')}
@@ -42,7 +42,7 @@ function park(c){
 function discard(c){
  sessions.delete(c.token);
  c.room.remove(c.id);
- if(!c.room.players.size)rooms.delete(c.room.code);
+ if(![...c.room.players.values()].some(p=>!p.bot))rooms.delete(c.room.code);
  c.room=null;c.token=null;c.until=0;
 }
 function leave(ws){let c=clients.get(ws);if(!c)return;if(c.room)discard(c)}
@@ -66,7 +66,7 @@ wss.on('connection',ws=>{
   }
   c.until=0;c.ws=ws;c.last=now;sessions.set(c.token,c);
   const p=c.room.players.get(c.id);
-  send(ws,{type:'joined',id:c.id,room:c.room.code,title:c.room.title,team:p.team,token:c.token,state:c.room.snapshot(false)});
+  send(ws,{type:'joined',host:c.room.owner===c.id,id:c.id,room:c.room.code,title:c.room.title,team:p.team,token:c.token,state:c.room.snapshot(false)});
   return;
  }
  if(m.type==='join'){
@@ -87,7 +87,7 @@ wss.on('connection',ws=>{
   if(room&&m.create===true){send(ws,{type:'error',message:'Room already exists.'});return}
   if(!room){
    if(rooms.size>=MAX_ROOMS){send(ws,{type:'error',message:'Server is full.'});return}
-   room=new Match(code);
+   room=new Match(code);room.owner=c.id;
    if(listed){
     const titles=new Set([...rooms.values()].map(r=>r.title));
     const base=name+'’s room';room.title=base;
@@ -100,7 +100,19 @@ wss.on('connection',ws=>{
   const team=smallerArmy(room)??(m.team===0||m.team===1?m.team:null);
   let p=room.add(c.id,name,false,team,m.classId);c.room=room;c.last=now;
   if(m.resumable===true){c.token=randomUUID();c.ws=ws;sessions.set(c.token,c)}
-  send(ws,{type:'joined',token:c.token,id:c.id,room:code,title:room.title,team:p.team,state:room.snapshot(false)});
+  send(ws,{type:'joined',host:c.room.owner===c.id,token:c.token,id:c.id,room:code,title:room.title,team:p.team,state:room.snapshot(false)});
+ }else if(m.type==='army'){
+  const room=c.room;
+  if(!room||c.until||room.owner!==c.id||![0,1].includes(m.team))return;
+  const side=[...room.players.values()].filter(p=>p.team===m.team);
+  if(m.delta===1&&side.length<MAX_PLAYERS/2&&room.players.size<MAX_PLAYERS){
+   const names=m.team?['Bauer','Voss','Keller','Falk','Weber','Klein']:['Miller','Rowan','Hale','Lewis','Cole','Webb'];
+   const name=names.find(n=>!side.some(p=>p.name===n));
+   room.add(randomUUID(),name,true,m.team);
+  }else if(m.delta===-1){
+   const bot=side.reverse().find(p=>p.bot);
+   if(bot)room.remove(bot.id);
+  }
  }else if(m.type==='input'&&c.room&&!c.until){// Keep brief button presses until the next simulation step, even if a release arrives first.
   const previous=c.pending;if(m.input?.fire)c.releaseFire=false;
   c.room.input(c.id,m.input);

@@ -1,13 +1,13 @@
-import {nearby,seat as carSeat} from './jeep.js?v=33';
-import {motors,silence} from './motor.js?v=33';
+import {nearby,seat as carSeat} from './jeep.js?v=34';
+import {motors,silence} from './motor.js?v=34';
 import {depots} from './supply.js';
 import {CLASSES,equipment,classId} from './classes.js?v=18';
-import {Field} from './world.js?v=33';
-import {remainingWalls,patient,Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=33';
-import {opponentInView} from './presentation.js?v=33';
-import {FieldSound} from './ambience.js?v=33';
+import {Field} from './world.js?v=34';
+import {remainingWalls,patient,Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=34';
+import {opponentInView} from './presentation.js?v=34';
+import {FieldSound} from './ambience.js?v=34';
 import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=17';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=33';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=34';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -44,7 +44,7 @@ async function refreshRooms(){
   if(key!==lastList){
    const list=$('roomList'),scroll=list.scrollTop;
    list.replaceChildren();
-   if(!rooms.length){const p=document.createElement('p');p.textContent='No public rooms yet. Create one to start a match.';list.append(p)}
+   if(!rooms.length){const p=document.createElement('p');p.textContent='No rooms';list.append(p)}
    for(const r of rooms){
     const row=document.createElement('div'),title=document.createElement('strong'),count=document.createElement('small'),button=document.createElement('button');
     row.className='public-room';title.textContent=r.title;
@@ -56,7 +56,7 @@ async function refreshRooms(){
    }
    list.scrollTop=scroll;lastList=key;
   }
-  if(!$('roomStatus').classList.contains('error')||$('roomStatus').textContent.startsWith('Lobby unavailable'))status('Public rooms · Up to 12 players per match');
+  if(!$('roomStatus').classList.contains('error')||$('roomStatus').textContent.startsWith('Lobby unavailable'))status('');
  }catch{if(!busy&&!$('rooms').hidden)status('Lobby unavailable. Retrying…',true)}
  finally{clearTimeout(timer);refreshing=false}
 }
@@ -91,7 +91,7 @@ function saveName(){menuName=roomName()}
 function resetInput(){throwHeldAt=0;touchStick=false;touchPointer=null;pendingTouchPointer=null;awareness=false;awarenessAt=0;keys.clear();stick=lookId=fireId=null;dragLook=null;pace=targetPace=0;tapUntil=0;stickX=stickZ=lookX=lookY=0;fire=false;aim=false;crouch=false;moveX=moveZ=0;sprint=false;reload=false;document.querySelectorAll('.touchbuttons button').forEach(b=>b.classList.remove('active'))}
 function pointer(){if(touch||document.pointerLockElement===canvas)return;try{let q=canvas.requestPointerLock?.();q?.catch?.(()=>{})}catch{}}
 function enter(kind,id,code,snap){jumpSeq=0;fireSeq=0;throwSeq=0;slot='rifle';throwHeldAt=0;switchPending=false;mode=kind;score();document.body.classList.remove('menu-mode');selfId=id;roomCode=code;connected=kind==='online';state=null;players.clear();field.reset();paused=false;scoreOpen=false;wasAlive=false;viewPlayer=null;pitch=-.12;resetInput();crouch=false;
- $('lobby').hidden=true;$('classmenu').hidden=true;disposeClassPreview();$('hud').hidden=false;$('scoreboard').hidden=true;$('pausemenu').hidden=true;$('rooms').hidden=true;$('roomtag').textContent=kind==='online'?'MULTIPLAYER':'PRACTICE';$('feed').replaceChildren();$('announcement').hidden=true;audioStart();ambience?.start();applyState(snap,true);previousFrame=performance.now();nextFrame=0;field.engine.runRenderLoop(loop);if(!touch){toast('Click the battlefield to capture the mouse. ESC to pause.')}else toast('Drag farther on the left to jog or run. Swipe on the right to look.');}
+ $('lobby').hidden=true;$('classmenu').hidden=true;disposeClassPreview();$('hud').hidden=false;$('scoreboard').hidden=true;$('pausemenu').hidden=true;$('rooms').hidden=true;$('roomtag').textContent=kind==='online'?'MULTIPLAYER':'PRACTICE';$('feed').replaceChildren();$('announcement').hidden=true;audioStart();ambience?.start();applyState(snap,true);previousFrame=performance.now();nextFrame=0;field.engine.runRenderLoop(loop);}
 function ensureField(){if(field)return true;try{field=new Field(canvas);return true}catch(e){console.error(e);status(e.message+' Try a WebGL-capable browser.',true);return false}}
 function practice(){forgetSeat();saveName();audioStart();if(socket){socket.onclose=null;socket.close();socket=null}lockRoom(false);if(!ensureField())return;local=new Match('PRACTICE');let p=local.add('you',menuName,false,selectedTeam,selectedClass);const bots=['Miller','Rowan','Hale','Bauer','Voss','Keller','Falk'];for(let i=0;i<bots.length;i++)local.add('bot'+i,bots[i],true,i<3?selectedTeam:1-selectedTeam);enter('practice','you','PRACTICE',local.snapshot())}
 function endpoint(){if(SERVER_URL)return SERVER_URL;return location.hostname==='localhost'||location.hostname==='127.0.0.1'? (location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/play':null}
@@ -154,7 +154,7 @@ function connect(request){
    previousFrame=performance.now();nextFrame=0;
    resizeGame();
    $('roomtag').textContent=msg.title||'Multiplayer';
-   toast((restoring?'Returned to ':'')+(msg.title||'Multiplayer')+' · '+(msg.team?'German / Ember':'American / Able')+(msg.team!==selectedTeam?' (balanced teams)':''));
+   isHost=msg.host===true;updateArmies(msg.state);
    if(document.hidden||away)parkGame();
   }else if(msg.type==='state'&&mode==='online'&&!away&&!recovering)applyState(msg);
   else if(msg.type==='error')returnMenu(msg.message,true);
@@ -165,10 +165,9 @@ function connect(request){
   if(seat)retry();else returnMenu('Connection ended. Please try again.',true);
  };
 }
-function returnMenu(message='Ready.',error=false){
+function returnMenu(message='',error=false){
  if(seat&&socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'leave'}));
  forgetSeat();if(socket){socket.onclose=null;socket.close();socket=null}mode='menu';silence(field);score();document.body.classList.add('menu-mode');field?.engine.stopRenderLoop(loop);ambience?.stop();connected=false;local=null;selfId=null;paused=false;state=null;players.clear();viewPlayer=null;field?.reset();$('scope').hidden=true;$('classmenu').hidden=true;disposeClassPreview();resetInput();if(document.pointerLockElement)document.exitPointerLock();$('hud').hidden=true;lockRoom(false);showMenu();status(message,error)}
-function formatTime(t){t=Math.max(0,Math.ceil(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
 function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;
  const key=(s.broken||[]).join(',');
  if(first||field.wallKey!==key){
@@ -176,7 +175,7 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;
   for(const [id,pile] of field.piles)pile.setEnabled(!(s.broken||[]).includes(id));
   if(field.mobile&&field.shadow)field.shadow.getShadowMap()?.resetRefreshCounter?.();
  }
- state=s;lastUpdate=performance.now();let incoming=new Map(s.players.map(p=>[p.id,p]));let p=incoming.get(selfId);if(!p)return;
+ state=s;if(paused)updateArmies(s);lastUpdate=performance.now();let incoming=new Map(s.players.map(p=>[p.id,p]));let p=incoming.get(selfId);if(!p)return;
  if(first){rideToken=p.ride||0;lightToken=p.light||0}
  if(viewPlayer?.car!==p.car){
   aim=fire=crouch=reload=false;slot='rifle';tapUntil=0;switchPending=false;
@@ -199,7 +198,7 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;
  else if(e.type==='revive'&&(e.id===selfId||e.by===selfId))toast(e.id===selfId?'Back on your feet':'Ally treated');
  else if(e.type==='wound'){
   field.ragdoll(e,incoming.get(e.id)?.team||0);
-  if(e.id===selfId)toast('Wounded · Crawl to safety and wait for aid');
+  if(e.id===selfId)toast('Wounded');
  }else if(e.type==='breach'){
   field.breach(e);
   if(Math.hypot(e.x-viewPlayer.x,e.z-viewPlayer.z)<26)ambience?.recording('shot',.26,0,0,.23);
@@ -216,8 +215,8 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;
   slot='rifle';aim=crouch=fire=reload=switchPending=false;tapUntil=throwHeldAt=0;
  }
  if(switchPending&&(p.throwConsumed||0)>=throwSeq){slot='kit';switchPending=false;}wasAlive=p.alive;players=incoming;field.syncThrowables(s.grenades||[]);
- $('aidHint').hidden=false; $('score0').textContent=s.score[0];$('score1').textContent=s.score[1];$('clock').textContent=formatTime(s.round);$('teamname').textContent=p.team?'EMBER':'ABLE';$('playername').textContent=p.name.toUpperCase()+' · '+classId(p.classId).toUpperCase();updateSlotHUD(p);$('health').textContent=p.hp;$('healthfill').style.width=p.hp+'%';$('hint').textContent=p.wounded||slot==='kit'?'':p.reloadUntil?'RELOADING…':p.ammo===0?'OUT OF AMMO · RETURN TO BASE':crouch?'CROUCHED · C STAND':'R RELOAD · C CROUCH';
- if(s.over){$('announcement').hidden=false;$('announceTitle').textContent=s.score[0]===s.score[1]?'DRAW':(s.score[p.team]>s.score[1-p.team]?'VICTORY':'DEFEAT');$('announceSub').textContent='Next round in a moment.'}else if(!p.alive){$('announcement').hidden=false;$('announceTitle').textContent='DOWN';$('announceSub').textContent='Reinforcements in '+Math.max(1,Math.ceil(p.respawnAt-s.clock))+'s'}else $('announcement').hidden=true;
+ $('aidHint').hidden=false; $('score0').textContent=s.score[0];$('score1').textContent=s.score[1];$('teamname').textContent=p.team?'EMBER':'ABLE';$('playername').textContent=p.name.toUpperCase()+' · '+classId(p.classId).toUpperCase();updateSlotHUD(p);$('health').textContent=p.hp;$('healthfill').style.width=p.hp+'%';$('hint').textContent=slot==='rifle'&&p.reloadUntil?'RELOADING':'';
+ if(!p.alive){$('announcement').hidden=false;$('announceTitle').textContent='DOWN';$('announceSub').textContent=''+Math.max(1,Math.ceil(p.respawnAt-s.clock))+'s'}else $('announcement').hidden=true;
  if(scoreOpen)drawScores();drawMap(p);
 }
 function feed(a,b){let row=document.createElement('div');row.className='feedline';row.append(document.createTextNode(a+'  ›  '));let x=document.createElement('span');x.textContent=b;row.append(x);$('feed').prepend(row);while($('feed').children.length>4)$('feed').lastElementChild.remove();setTimeout(()=>row.remove(),5500)}
@@ -226,7 +225,26 @@ function drawMap(p){let c=$('map').getContext('2d'),w=154,k=1.04,fn=(x,z)=>[77+x
  for(let q of players.values()){if(!q.alive||q.team!==p.team||q.id===p.id)continue;let [x,z]=fn(q.x,q.z);if(q.wounded){c.fillStyle='#ffd18a';c.fillRect(x-5,z-1,10,3);c.fillRect(x-1,z-5,3,10);continue}c.fillStyle='#98b6a0';c.beginPath();c.arc(x,z,2.1,0,Math.PI*2);c.fill()}let [x,z]=fn(p.x,p.z);c.save();c.translate(x,z);c.rotate(yaw);c.fillStyle='#f7ead0';c.beginPath();c.moveTo(0,-6);c.lineTo(4,4);c.lineTo(0,2);c.lineTo(-4,4);c.closePath();c.fill();c.restore()}
 function drawScores(){let div=$('scores');div.replaceChildren();let t=document.createElement('table'),head=document.createElement('tr');for(let s of ['CALLSIGN','TEAM','SCORE','DOWN']){let h=document.createElement('th');h.textContent=s;head.append(h)}t.append(head);for(let p of [...players.values()].sort((a,b)=>a.team-b.team||b.kills-a.kills)){let tr=document.createElement('tr');tr.className='t'+p.team;for(let s of [p.name+(p.bot?' [AI]':p.id===selfId?' (YOU)':''),p.team?'EMBER':'ABLE',p.kills,p.deaths]){let td=document.createElement('td');td.textContent=s;tr.append(td)}t.append(tr)}div.append(t)}
 function toggleScores(on){if(mode==='menu')return;if(on)clearStick();scoreOpen=on;$('scoreboard').hidden=!on;if(on)drawScores()}
-function pauseGame(){ambience?.weather(viewPlayer,true);if(mode==='menu')return;paused=true;resetInput();$('pausemenu').hidden=false;$('pausedesc').textContent=mode==='online'?'The room continues while you are paused.':'Practice is paused.';if(document.pointerLockElement)document.exitPointerLock()}
+let isHost=false;
+function updateArmies(s){
+ const panel=$('armies');
+ panel.hidden=mode!=='online'||!isHost||!s;
+ if(panel.hidden)return;
+ for(let team=0;team<2;team++){
+  const side=s.players.filter(p=>p.team===team),n=side.filter(p=>p.bot).length;
+  const out=$('bots'+team);
+  if(out.textContent!==String(n))out.textContent=String(n);
+  $('minus'+team).disabled=!n;
+  $('plus'+team).disabled=side.length>=6||s.players.length>=12;
+ }
+}
+for(let team=0;team<2;team++)for(const delta of [-1,1]){
+ $((delta>0?'plus':'minus')+team).onclick=()=>{
+  if(paused&&isHost&&mode==='online'&&socket?.readyState===WebSocket.OPEN)
+   socket.send(JSON.stringify({type:'army',team,delta}));
+ };
+}
+function pauseGame(){ambience?.weather(viewPlayer,true);if(mode==='menu')return;paused=true;resetInput();$('pausemenu').hidden=false;updateArmies(state);if(document.pointerLockElement)document.exitPointerLock()}
 function resume(){paused=false;$('pausemenu').hidden=true;audioStart();pointer()}
 let tapUntil=0,stickX=0,stickZ=0,lookX=0,lookY=0;function aimDelta(dx,dy){if(paused||mode==='menu')return;let sense=aim?.0018:.0027;if(touch)sense=aim?.0035:.005; if(touch){lookX+=dx*sense;lookY+=dy*sense;return}yaw+=dx*sense;yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));pitch=clamp(pitch-dy*sense,-.76,.72)}
 function updateSlotHUD(p){
@@ -248,21 +266,21 @@ function updateSlotHUD(p){
   $('weaponname').textContent=p.wounded?'WOUNDED':'FIELD KIT';
   $('ammo').textContent=p.wounded?'':String(p.kits);
   $('reservewrap').hidden=true;$('throwcharge').hidden=true;
-  $('slotlabel').textContent=p.wounded?(healing?'TREATMENT '+Math.floor(healing.progress/3*100)+'%':'CRAWL · WAIT FOR AID'):'SWITCH · RIFLE';
+  $('slotlabel').textContent=p.wounded?(healing?'TREATMENT '+Math.floor(healing.progress/3*100)+'%':''):'RIFLE';
   $('fire').textContent=p.progress?Math.ceil(3-p.progress)+'s':'HEAL';
   $('fire').disabled=!p.kits;if(!p.kits)fire=false;
   $('fire').classList.remove('throwing');
-  $('aidHint').textContent=p.wounded?'':!p.kits?'Kit used':p.progress?'Treating '+(players.get(p.healing)?.name||'ally')+' · '+Math.floor(p.progress/3*100)+'%':ally?'Hold fire to heal '+ally.name:'Move close to a wounded ally';
+  $('aidHint').textContent=p.wounded?'':!p.kits?'Kit used':p.progress?'Treating '+(players.get(p.healing)?.name||'ally')+' · '+Math.floor(p.progress/3*100)+'%':ally?ally.name:'';
   return;
  }
- $('fire').disabled=false;$('aidHint').textContent=!p.ammo&&!p.reserve?'Return to the gold ammunition marker at base':'';
+ $('fire').disabled=false;$('aidHint').textContent='';
  const grenade=slot==='grenade',count=p.grenadeCount??0;
  $('weaponname').textContent=grenade?'GRENADE':equipment(p).name.toUpperCase();
  $('ammo').textContent=grenade?String(count):String(p.ammo).padStart(2,'0');$('reservewrap').hidden=grenade;$('reserve').textContent=p.reserve;
- $('slotlabel').textContent=p.car!=null?'PASSENGER':grenade?'SWITCH · KIT ×'+p.kits:'SWITCH · GRENADE ×'+count;
+ $('slotlabel').textContent=p.car!=null?'PASSENGER':grenade?'KIT ×'+p.kits:'GRENADE ×'+count;
  $('throwcharge').hidden=!grenade;$('fire').textContent=grenade?'THROW':'FIRE';$('fire').classList.toggle('throwing',grenade);
 }
-function switchSlot(){if(viewPlayer?.car!=null)return;if(mode==='menu'||paused||!viewPlayer?.alive||viewPlayer.wounded||fire)return;if(slot==='grenade'&&throwSeq>(viewPlayer.throwConsumed||0)){switchPending=true;return;}slot=slot==='rifle'?'grenade':slot==='grenade'?'kit':'rifle';throwHeldAt=0;tapUntil=0;reload=false;if(slot==='grenade'){aim=false;$('aim').classList.remove('active');toast('Hold Throw, then release. Tap item panel to switch.')}updateSlotHUD(viewPlayer);}
+function switchSlot(){if(viewPlayer?.car!=null)return;if(mode==='menu'||paused||!viewPlayer?.alive||viewPlayer.wounded||fire)return;if(slot==='grenade'&&throwSeq>(viewPlayer.throwConsumed||0)){switchPending=true;return;}slot=slot==='rifle'?'grenade':slot==='grenade'?'kit':'rifle';throwHeldAt=0;tapUntil=0;reload=false;if(slot==='grenade'){aim=false;$('aim').classList.remove('active');}updateSlotHUD(viewPlayer);}
 function startTrigger(){
  if(viewPlayer?.seat===0||viewPlayer?.wounded||slot==='kit'&&!viewPlayer?.kits)return;
  if(slot==='kit'){fire=true;return}
@@ -356,7 +374,7 @@ if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=n
  field.pose(visual,dt+(ch?.pending||0),false);if(ch)ch.pending=0
  }else field.pose(visual,dt,q.id===selfId);if(!paused)ambience?.actor(visual,field.characters.get(q.id),p,yaw)}
  ambience?.weather(p,paused);if(frame%60===0)ambience?.prune(players);
- field.stepRags(dt);field.stepEffects(dt);field.stepThrowables(dt);$('coverstate').hidden=!(p.coverNearby||p.coverLeanActive||(crouch&&p.coverDepth>.08));$('coverstate').textContent=aim?'COVER · LEAN':'COVER · AIM';$('throwcharge').firstElementChild.style.width=(slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1)*100:0)+'%';const scoped=slot==='rifle'&&equipment(p).scope&&!p.reloadUntil&&aim&&p.alive&&!paused;
+ field.stepRags(dt);field.stepEffects(dt);field.stepThrowables(dt);$('coverstate').hidden=true;$('throwcharge').firstElementChild.style.width=(slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1)*100:0)+'%';const scoped=slot==='rifle'&&equipment(p).scope&&!p.reloadUntil&&aim&&p.alive&&!paused;
  $('aidHint').hidden=paused||!p.alive; $('scope').hidden=!scoped;const own=field.characters.get(selfId);if(own)own.root.setEnabled(!scoped);$('crosshair').style.opacity=p.alive&&!p.wounded&&slot!=='kit'&&!paused?(aim?'1':'.45'):'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (clamp(gameSpread(p,aim)/.014,.43,2.5)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
  }
  field.stepWeather?.(now/1000,viewPlayer);field.scene.render();frame++;
@@ -368,7 +386,7 @@ function drawClassSelection(){
  $('classchoices').replaceChildren();
  for(const c of CLASSES){const b=document.createElement('button');b.type='button';b.dataset.role=c.id;b.setAttribute('aria-pressed',String(selectedClass===c.id));
  const name=document.createElement('strong'),weapon=document.createElement('small'),desc=document.createElement('span');
- name.textContent=c.name;weapon.textContent=equipment({team:selectedTeam,classId:c.id}).name;desc.className='class-desc';desc.textContent=c.description;b.append(name,weapon,desc);
+ name.textContent=c.name;weapon.textContent=equipment({team:selectedTeam,classId:c.id}).name;desc.className='class-desc';desc.textContent=c.description;b.append(name,weapon);
  b.onclick=()=>{selectedClass=c.id;for(const q of $('classchoices').children)q.setAttribute('aria-pressed',String(q.dataset.role===selectedClass))};$('classchoices').append(b)}
  disposeClassPreview();try{preview=Field.classPreview($('classpreview'),selectedTeam,CLASSES.map(c=>c.id));$('classstatus').textContent=''}catch(e){console.error(e);$('classstatus').textContent='Model preview is unavailable on this browser.'}
 }
@@ -376,7 +394,7 @@ function chooseClass(fn,required=null){
  pendingDeploy=fn;selectedClass='rifleman';selectedTeam=required??0;
  for(let i=0;i<2;i++){
   const b=$('faction'+i);b.disabled=required!==null&&required!==i;
-  b.textContent=(i?'German · Ember':'American · Able')+(b.disabled?' · Larger side':'');
+  b.textContent=(i?'German · Ember':'American · Able');
  }
  $('rooms').hidden=true;$('lobby').hidden=true;$('classmenu').hidden=false;drawClassSelection()}
 $('faction0').onclick=()=>{if(selectedTeam!==0){selectedTeam=0;drawClassSelection()}};
@@ -388,7 +406,7 @@ $('browse').onclick=enterLobby;
 $('callsign').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&!$('browse').disabled)enterLobby()});
 $('create').onclick=()=>chooseClass(()=>join(null,true));
 $('refreshRooms').onclick=()=>{status('Refreshing…');refreshRooms()};
-$('backRooms').onclick=()=>{browsing=false;showMenu();status('Ready.')};
+$('backRooms').onclick=()=>{browsing=false;showMenu();status('')};
 $('pause').onclick=pauseGame;$('resume').onclick=resume;$('leave').onclick=()=>returnMenu();
 window.addEventListener('keydown',e=>{if(mode==='menu')return;if(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;
  if(e.code==='KeyE')boardAction();if(e.code==='KeyL'&&viewPlayer?.seat===0)lightToken++;if(e.code==='Space')requestJump();if(e.code==='KeyC'&&!(viewPlayer?.y>0))crouch=!crouch;if(e.code==='KeyR')reload=true;if(e.code==='KeyQ')switchSlot();if(e.code==='Tab')toggleScores(true);if(e.code==='Escape'){if(!paused)pauseGame();else resume()}});
@@ -467,7 +485,7 @@ function action(id,fn){const b=$(id);b.addEventListener('pointerdown',e=>{e.prev
 function requestJump(){if(paused||mode==='menu'||!viewPlayer?.alive||viewPlayer.wounded||viewPlayer.y>.02||viewPlayer.vy>.1)return;crouch=false;$('crouch').classList.remove('active');jumpSeq++}
 action('jump',requestJump);action('slot',switchSlot);
 action('aim',()=>{aim=!aim;$('aim').classList.toggle('active',aim)});action('crouch',()=>{if(viewPlayer?.wounded||viewPlayer?.y>.02||viewPlayer?.vy>.1)return;crouch=!crouch;$('crouch').classList.toggle('active',crouch)});action('reload',()=>{reload=true;audioStart()});
-if(window.BABYLON){$('practice').disabled=$('browse').disabled=false;status('Ready.')}else status('The 3D engine could not load. Refresh to try again.',true)
+if(window.BABYLON){$('practice').disabled=$('browse').disabled=false;status('')}else status('The 3D engine could not load. Refresh to try again.',true)
 
 document.body.classList.toggle('touch',touch)
 const wide=$('wide'),tip=$('tip'),root=document.documentElement
