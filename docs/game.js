@@ -3,7 +3,7 @@ import {Match,move,clamp,angleDiff,WALLS,WORLD,spawn} from './sim.js';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches;
-let field=null, mode='menu',socket=null,local=null,selfId=null,state=null,players=new Map(),viewPlayer=null,paused=false,scoreOpen=false,yaw=0,pitch=-.015,fire=false,aim=false,crouch=false,sprint=false,reload=false,moveX=0,moveZ=0,frame=0,lastSent=0,simAccum=0,lastUpdate=0,wasAlive=false,roomCode='',toastTimer,dragLook=null,connected=false;
+let field=null, mode='menu',socket=null,local=null,selfId=null,state=null,players=new Map(),viewPlayer=null,paused=false,scoreOpen=false,yaw=0,pitch=-.12,fire=false,aim=false,crouch=false,sprint=false,reload=false,moveX=0,moveZ=0,frame=0,lastSent=0,simAccum=0,lastUpdate=0,wasAlive=false,roomCode='',toastTimer,dragLook=null,connected=false;
 let sound=null, lastCombat=0, bootTime=performance.now()/1000, menuName='Rifleman', lastPointerLock=0;
 $('room').value=(query.get('room')||'').replace(/[^a-zA-Z0-9]/g,'').slice(0,8).toUpperCase();
 try{$('callsign').value=localStorage.getItem('fallow-callsign')||''}catch{}
@@ -17,8 +17,8 @@ function clickSound(){if(!sound||sound.state!=='running')return;let o=sound.crea
 function saveName(){menuName=roomName();try{localStorage.setItem('fallow-callsign',menuName)}catch{}}
 function resetInput(){keys.clear();fire=false;aim=false;moveX=moveZ=0;sprint=false;reload=false;document.querySelectorAll('.touchbuttons button').forEach(b=>b.classList.remove('active'))}
 function pointer(){if(touch||document.pointerLockElement===canvas)return;try{let q=canvas.requestPointerLock?.();q?.catch?.(()=>{})}catch{}}
-function enter(kind,id,code,snap){mode=kind;selfId=id;roomCode=code;connected=kind==='online';state=null;players.clear();field.reset();paused=false;scoreOpen=false;wasAlive=false;viewPlayer=null;pitch=-.015;resetInput();crouch=false;
- $('lobby').hidden=true;$('hud').hidden=false;$('scoreboard').hidden=true;$('pausemenu').hidden=true;$('invite').hidden=kind!=='online';$('roomtag').textContent=kind==='online'?'ROOM '+code:'PRACTICE';$('copy').hidden=kind!=='online';$('feed').replaceChildren();$('announcement').hidden=true;audioStart();applyState(snap,true);if(!touch){pointer();toast('Click the battlefield to capture the mouse. ESC to pause.')}else toast('Drag left to move, right to look.');}
+function enter(kind,id,code,snap){mode=kind;selfId=id;roomCode=code;connected=kind==='online';state=null;players.clear();field.reset();paused=false;scoreOpen=false;wasAlive=false;viewPlayer=null;pitch=-.12;resetInput();crouch=false;
+ $('lobby').hidden=true;$('hud').hidden=false;$('scoreboard').hidden=true;$('pausemenu').hidden=true;$('invite').hidden=kind!=='online';$('roomtag').textContent=kind==='online'?'ROOM '+code:'PRACTICE';$('copy').hidden=kind!=='online';$('feed').replaceChildren();$('announcement').hidden=true;audioStart();applyState(snap,true);if(!touch){toast('Click the battlefield to capture the mouse. ESC to pause.')}else toast('Drag left to move, right to look.');}
 function practice(){if(!field)return;saveName();audioStart();local=new Match('PRACTICE');let p=local.add('you',menuName,false,0);const bots=['Miller','Rowan','Hale','Bauer','Voss','Keller','Falk'];for(let i=0;i<bots.length;i++)local.add('bot'+i,bots[i],true,i<3?0:1);enter('practice','you','PRACTICE',local.snapshot())}
 function endpoint(){if(SERVER_URL)return SERVER_URL;return location.hostname==='localhost'||location.hostname==='127.0.0.1'? (location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/play':null}
 function join(code){if(!field)return;saveName();audioStart();code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<4||code.length>8){status('Enter a room code of 4–8 letters or numbers.',true);return}let end=endpoint();if(!end){status('The multiplayer server is not configured yet. Solo practice is ready.',true);return}
@@ -31,7 +31,7 @@ function join(code){if(!field)return;saveName();audioStart();code=String(code||'
 function returnMenu(message='Ready — choose practice or a private room.',error=false){if(socket){socket.onclose=null;socket.close();socket=null}mode='menu';connected=false;local=null;selfId=null;paused=false;state=null;players.clear();viewPlayer=null;field?.reset();resetInput();if(document.pointerLockElement)document.exitPointerLock();$('hud').hidden=true;$('lobby').hidden=false;$('join').disabled=$('create').disabled=false;status(message,error);$('room').value=roomCode!=='PRACTICE'?roomCode:$('room').value}
 function formatTime(t){t=Math.max(0,Math.ceil(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
 function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state=s;lastUpdate=performance.now();let incoming=new Map(s.players.map(p=>[p.id,p]));let p=incoming.get(selfId);if(!p)return;
- if(first||p.alive&&!wasAlive||!viewPlayer){yaw=p.yaw;pitch=p.pitch;viewPlayer={...p,input:{}};crouch=false}
+ if(first||p.alive&&!wasAlive||!viewPlayer){yaw=p.yaw;pitch=-.12;viewPlayer={...p,input:{}};crouch=false}
  else if(mode==='online'){let dx=p.x-viewPlayer.x,dz=p.z-viewPlayer.z,d=Math.hypot(dx,dz);let factor=d>2.7?1:.21;let px=viewPlayer.x+dx*factor,pz=viewPlayer.z+dz*factor;Object.assign(viewPlayer,p,{x:px,z:pz,input:viewPlayer.input})}else Object.assign(viewPlayer,p,{input:viewPlayer.input});
  for(let id of players.keys())if(!incoming.has(id))field.remove(id);
  for(let e of s.events||[]){if(e.type==='shot'){field.tracer(e);if(e.id===selfId){soundShot(.19);lastCombat=performance.now();if(!touch)canvas.style.cursor='none'}else{let d=Math.hypot(e.from[0]-viewPlayer.x,e.from[2]-viewPlayer.z);if(d<45)soundShot(.12*(1-d/49))}}
@@ -74,7 +74,7 @@ window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')toggle
 window.addEventListener('blur',resetInput);
 canvas.addEventListener('mousedown',e=>{if(mode==='menu'||paused||touch)return;audioStart();if(document.pointerLockElement!==canvas){pointer();dragLook={x:e.clientX,y:e.clientY}}if(e.button===0)fire=true;if(e.button===2)aim=true});
 window.addEventListener('mouseup',e=>{if(e.button===0)fire=false;if(e.button===2)aim=false;dragLook=null});
-window.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas){aimDelta(e.movementX,e.movementY)}else if(dragLook){aimDelta(e.clientX-dragLook.x,e.clientY-dragLook.y);dragLook={x:e.clientX,y:e.clientY}}});
+window.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas){if(performance.now()-lastPointerLock>180)aimDelta(e.movementX,e.movementY)}else if(dragLook){aimDelta(e.clientX-dragLook.x,e.clientY-dragLook.y);dragLook={x:e.clientX,y:e.clientY}}});
 window.addEventListener('contextmenu',e=>{if(mode!=='menu')e.preventDefault()});
 document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas){lastPointerLock=performance.now();dragLook=null}else if(mode!=='menu'&&!touch&&performance.now()-lastPointerLock>500&&!paused)pauseGame()});
 let stick=null;const joy=$('joystick'),knob=joy.querySelector('i');

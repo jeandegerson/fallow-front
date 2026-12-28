@@ -9,20 +9,20 @@ export class Field {
   this.engine=new B.Engine(canvas,true,{preserveDrawingBuffer:true,stencil:true,disableWebGL2Support:false},true);
   this.engine.setHardwareScalingLevel(Math.max(1,Math.min(2,devicePixelRatio/(matchMedia('(pointer:coarse)').matches?1:1.35))));
   this.scene=new B.Scene(this.engine);this.scene.clearColor=new B.Color4(.43,.48,.48,1);this.scene.fogMode=B.Scene.FOGMODE_EXP2;this.scene.fogColor=C('#727d78');this.scene.fogDensity=.012;
-  this.scene.ambientColor=C('#b8baa0');this.scene.skipPointerMovePicking=true;
+  this.scene.ambientColor=C('#555851');this.scene.skipPointerMovePicking=true;
   this.camera=new B.FreeCamera('camera',V(30,12,-42),this.scene);this.camera.minZ=.15;this.camera.maxZ=220;this.camera.fov=.83;this.camera.inputs.clear();this.camera.setTarget(V(0,1,0));
-  let hemi=new B.HemisphericLight('cloud light',V(-.3,1,.1),this.scene);hemi.intensity=.85;hemi.diffuse=C('#cdd2c7');hemi.groundColor=C('#676453');
-  let sun=new B.DirectionalLight('late autumn light',V(.5,-.9,.65),this.scene);sun.position=V(-35,65,-36);sun.intensity=1.20;sun.diffuse=C('#f4e0b6');
+  let hemi=new B.HemisphericLight('cloud light',V(-.3,1,.1),this.scene);hemi.intensity=.93;hemi.diffuse=C('#d4d8d0');hemi.groundColor=C('#676453');
+  let sun=new B.DirectionalLight('late autumn light',V(.5,-.9,.65),this.scene);sun.position=V(-35,65,-36);sun.intensity=.83;sun.diffuse=C('#e4d4b6');
   this.shadow=new B.ShadowGenerator(matchMedia('(pointer:coarse)').matches?512:1024,sun);this.shadow.useBlurExponentialShadowMap=true;this.shadow.blurKernel=12;this.shadow.bias=.002;this.shadow.normalBias=.04;sun.shadowMinZ=1;sun.shadowMaxZ=150;sun.autoCalcShadowZBounds=false;
   this.m={};this.characters=new Map;this.ragdolls=[];this.effects=[];this.ready=false;this.makeMaterials();this.build();this.ready=true;window.addEventListener('resize',()=>this.engine.resize());}
- mat(name,color,tex=null){let m=new B.StandardMaterial(name,this.scene);m.diffuseColor=C(color);m.specularColor=C('#151910');m.ambientColor=C('#a6a791');if(tex)m.diffuseTexture=tex;this.m[name]=m;return m}
+ mat(name,color,tex=null){let m=new B.StandardMaterial(name,this.scene);m.diffuseColor=C(color);m.specularColor=C('#151910');m.ambientColor=C('#5b5e55');if(tex)m.diffuseTexture=tex;this.m[name]=m;return m}
  texture(name,base,kind){let t=new B.DynamicTexture(name,{width:128,height:128},this.scene,false,B.Texture.NEAREST_SAMPLINGMODE);let c=t.getContext();c.fillStyle=base;c.fillRect(0,0,128,128);
-  for(let i=0;i<2200;i++){let dark=rng()<.54;c.fillStyle=dark?'rgba(19,23,13,'+rand(.035,.19)+')':'rgba(228,221,188,'+rand(.02,.18)+')';let s=rng()<.08?rand(3,9):rand(1,3);c.fillRect(rand(0,128),rand(0,128),s,s)}
+  for(let i=0;i<2400;i++){let dark=rng()<.54;c.fillStyle=dark?'rgba(19,23,13,'+rand(.05,.26)+')':'rgba(228,221,188,'+rand(.04,.22)+')';let s=rng()<.08?rand(3,9):rand(1,3);c.fillRect(rand(0,128),rand(0,128),s,s)}
   if(kind==='stone'){for(let y=0;y<128;y+=16){let offset=(y/16)%2?12:0;c.fillStyle='#3e423a66';c.fillRect(0,y,128,2);for(let x=-offset;x<128;x+=26){c.fillRect(x,y,2,16);c.fillStyle='#ccd0bd28';c.fillRect(x+2,y+2,22,1);c.fillStyle='#3e423a66'}}}
   if(kind==='plank'){for(let x=0;x<128;x+=16){c.fillStyle='#211b1455';c.fillRect(x,0,2,128);for(let i=0;i<12;i++)c.fillRect(x+rand(2,14),rand(0,128),1,rand(2,20));}}
   if(kind==='roof'){for(let y=0;y<128;y+=15){c.fillStyle='#20231f80';c.fillRect(0,y,128,3);for(let x=0;x<128;x+=22)c.fillRect(x+((y/15)%2?11:0),y,2,15)}}
   t.update();return t}
- makeMaterials(){const m=(n,c,tex,kind)=>this.mat(n,c,tex?this.texture(n,tex,kind):null);m('grass','#a7a58a','#676d4b');m('earth','#bcb098','#78755c');m('road','#b2a68f','#807866');m('stone','#b9b8a4','#888b7e','stone');m('wall','#b7b49c','#827e6a','stone');m('roof','#77796e','#68675a','roof');m('wood','#a39073','#77705c','plank');m('darkwood','#535345','#534b3c','plank');m('crate','#c2b096','#8c7854','plank');m('sandbag','#a6a18a','#a09476');m('trunk','#655b43');m('leaf0','#424e36');m('leaf1','#596044');m('leaf2','#746d43');m('leaf3','#626a50');m('rubble','#888a7f');m('window','#292f28');m('metal','#414643');m('blue','#697a68');m('red','#766658');m('blueLeg','#545b46');m('redLeg','#5b554a');m('skin','#b29b7e');m('helm0','#58634b');m('helm1','#777568');m('strap','#413c2d');m('boot','#34332b');m('rifle','#66543b');m('straw','#a49b62');m('cloud','#9caaa4');}
+ makeMaterials(){const m=(n,c,tex,kind)=>this.mat(n,c,tex?this.texture(n,tex,kind):null);m('grass','#a7a58a','#676d4b');m('earth','#bcb098','#78755c');m('road','#b2a68f','#807866');m('stone','#b9b8a4','#888b7e','stone');m('wall','#b7b49c','#827e6a','stone');m('roof','#77796e','#68675a','roof');m('wood','#a39073','#77705c','plank');m('darkwood','#535345','#534b3c','plank');m('crate','#c2b096','#8c7854','plank');m('sandbag','#a6a18a','#a09476');m('trunk','#655b43');m('leaf0','#424e36');m('leaf1','#596044');m('leaf2','#746d43');m('leaf3','#626a50');m('rubble','#888a7f');m('window','#20251e');m('metal','#414643');m('blue','#697a68');m('red','#766658');m('blueLeg','#545b46');m('redLeg','#5b554a');m('skin','#b29b7e');m('helm0','#58634b');m('helm1','#777568');m('strap','#413c2d');m('boot','#34332b');m('rifle','#66543b');m('straw','#a49b62');m('cloud','#9caaa4');}
  box(name,x,y,z,w,h,d,mat,shadow=true){let a=B.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},this.scene);a.position.set(x,y,z);a.material=this.m[mat];a.receiveShadows=true;a.isPickable=false;if(shadow)this.shadow.addShadowCaster(a);return a}
  ball(name,x,y,z,sx,sy,sz,mat,shadow=true){let a=B.MeshBuilder.CreateSphere(name,{segments:5,diameter:1},this.scene);a.convertToFlatShadedMesh();a.scaling.set(sx,sy,sz);a.position.set(x,y,z);a.material=this.m[mat];a.isPickable=false;a.receiveShadows=true;if(shadow)this.shadow.addShadowCaster(a);return a}
  ground(name,x,z,w,d,mat,y=.012){let a=B.MeshBuilder.CreateGround(name,{width:w,height:d,subdivisions:1},this.scene);a.position.set(x,y,z);a.material=this.m[mat];a.isPickable=false;a.receiveShadows=true;return a}
@@ -31,6 +31,8 @@ export class Field {
   this.ground('fields',0,0,180,162,'grass',0);this.ground('main road',0,0,9,114,'road',.018);
   let road=this.ground('cross lane',0,0,105,6.7,'road',.025);road.material=this.m.road;
   this.ground('crossroads',0,0,15,15,'earth',.032);
+  // Muddy wheel tracks and rough verges, slightly above the road mesh.
+  this.mat('track','#77725e',this.texture('track','#514d3f'));for(let z=-50;z<55;z+=9){for(let x of [-1.25,1.25])this.ground('wheel rut',x+rand(-.12,.12),z+rand(-1,1),rand(.27,.43),rand(4,8),'track',.041)}for(let x=-48;x<52;x+=10){for(let z of [-1.15,1.15])this.ground('wheel rut',x+rand(-1,1),z+rand(-.12,.12),rand(4,9),rand(.24,.40),'track',.042)}
   for(let [x,z,w,d] of HOUSES){this.ground('yard',x,z,w+4,d+4,'earth',.021)}
   for(let [i,o] of WALLS.entries()){
    if(o.type==='sandbag'){let along=o.w>o.d,n=Math.ceil(Math.max(o.w,o.d)/.74);for(let row=0;row<3;row++)for(let j=0;j<n;j++){let p=(j-(n-1)/2)*.72+(row%2?.13:0);let a=this.ball('sandbags',o.x+(along?p:0),.15+row*.25,o.z+(along?0:p),along?.85:.55,.35,along?.60:.85,'sandbag');a.rotation.y=rand(-.1,.1)}}else{
@@ -65,7 +67,7 @@ export class Field {
   part('head',.25,.28,.25,0,1.61,.02,'skin');let helmet=this.ball('soldier helmet',0,0,0,.37,.23,.35,helm);helmet.parent=root;helmet.position.set(0,1.77,.015);parts.helmet=helmet;
   part('brim',.37,.063,.38,0,1.69,.025,helm);part('pack',.35,.4,.15,0,1.28,-.22,'strap');part('belt',.48,.08,.35,0,.94,.01,'strap');part('pouchL',.12,.17,.12,-.17,.91,.19,'darkwood');part('pouchR',.12,.17,.12,.17,.91,.19,'darkwood');
   for(let side of [-1,1]){let s=side===-1?'L':'R';part('thigh'+s,.19,.38,.19,side*.12,.62,0,leg);part('shin'+s,.16,.37,.17,side*.12,.26,.015,leg);part('boot'+s,.19,.13,.29,side*.12,.075,.05,'boot');part('arm'+s,.16,.31,.17,side*.31,1.29,.10,color);part('fore'+s,.14,.31,.14,side*.27,1.23,.35,color);part('hand'+s,.13,.13,.13,side*.22,1.24,.53,'skin')}
-  part('rifle',.10,.12,.64,.21,1.25,.42,'rifle');part('barrel',.052,.052,.47,.21,1.28,.84,'metal');part('stock',.11,.17,.27,.21,1.22,.16,'rifle');
+  part('rifle',.10,.12,.64,.36,1.25,.42,'rifle');part('barrel',.052,.052,.47,.36,1.28,.84,'metal');part('stock',.11,.17,.27,.36,1.22,.16,'rifle');
   let obj={root,parts,team,x:0,z:0,yaw:0,phase:0,dead:false};this.characters.set(id,obj);return obj}
  pose(q,dt,local=false){let ch=this.characters.get(q.id)||this.soldier(q.id,q.team);let {root,parts:p}=ch;
   if(ch.dead&&q.alive)ch.dead=false;root.setEnabled(q.alive);if(!q.alive)return;
