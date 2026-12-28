@@ -1,8 +1,8 @@
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED} from './sim.js?v=10';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED} from './sim.js?v=11';
 import {reloadPose,RELOAD_SECONDS} from './life-motion.js';
 import {blendPose,spring,twoBoneMid} from './presentation.js?v=5';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
-import {comingWorldGait} from './tcw-gait.js?v=10';
+import {comingWorldGait} from './tcw-gait.js?v=11';
 import {surfacePixels,groundTone,woodlandStyle,crownGeometry,skyTint,noise as artNoise} from './landscape-art.js';
 import {garmentDefinition,writeGarment} from './garments.js';
 const B=globalThis.BABYLON;
@@ -539,9 +539,9 @@ export class Field {
   }
   const point=V(target.x,(target.crouch?.83:1.25)+(target.y||0),target.z);
   // Use the existing virtual event endpoint when it actually coincides with this figure.
-  const end=this.lastVisualShot?.get(e.by);
-  if(end&&Math.hypot(end.x-target.x,end.z-target.z)<.7&&end.y>.35&&end.y<2.1)point.copyFrom(end);
-  point.x-=dx/dist*.09;point.z-=dz/dist*.09;this.impactParticles.burst('blood',point,dx,dz,this.mobile?10:14);
+  const end=e.point?V(...e.point):this.lastVisualShot?.get(e.by);
+  if(end&&Math.hypot(end.x-target.x,end.z-target.z)<.7&&end.y>=.0&&end.y<2.1+(target.y||0))point.copyFrom(end);
+  point.x-=dx/dist*.09;point.z-=dz/dist*.09;this.impactParticles.burst(e.region==='helmet'?'dust':'blood',point,dx,dz,e.region==='helmet'?6:(this.mobile?10:14));
  }
  makeImpactBatch(){
   const cap=this.mobile?85:140;this.impactParticles=new ImpactParticles(cap);this.lastVisualShot=new Map();

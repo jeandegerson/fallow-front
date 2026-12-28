@@ -1,9 +1,9 @@
-import {Field} from './world.js?v=10';
-import {Match,move,blocked,clamp,angleDiff,WALLS,WORLD,spawn} from './sim.js?v=10';
+import {Field} from './world.js?v=11';
+import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=11';
 import {opponentInView} from './presentation.js?v=5';
-import {FieldSound} from './ambience.js?v=10';
+import {FieldSound} from './ambience.js?v=11';
 import {analogSpeed} from './life-motion.js';
-import {SPRINT_SPEED} from './sim.js?v=10';
+import {SPRINT_SPEED} from './sim.js?v=11';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -54,7 +54,7 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state
  }
  for(let id of players.keys())if(!incoming.has(id))field.remove(id);
  for(let e of s.events||[]){if(e.type==='shot'){field.tracer(e);if(e.id===selfId){if(!ambience?.recording('shot',.95))soundShot(.36);lastCombat=performance.now();field.recoil=.021;if(!touch)canvas.style.cursor='none'}else{let d=Math.hypot(e.from[0]-viewPlayer.x,e.from[2]-viewPlayer.z);if(d<55){const pan=(Math.cos(yaw)*(e.from[0]-viewPlayer.x)-Math.sin(yaw)*(e.from[2]-viewPlayer.z))/16,vol=.65*Math.pow(1-d/55,1.7);if(!ambience?.recording('shot',vol,pan))soundShot(vol*.55)}}}
- else if(e.type==='hit'){const victim=incoming.get(e.id)||players.get(e.id);field.hit(e,incoming.get(e.by)||players.get(e.by),victim);if(victim){const d=Math.hypot(victim.x-viewPlayer.x,victim.z-viewPlayer.z);if(!ambience?.cue('thump',.31*Math.max(0,1-d/24),0,.84))impactSound(.15*Math.max(0,1-d/24))}if(e.by===selfId){$('hitmarker').style.opacity=1;setTimeout(()=>$('hitmarker').style.opacity=0,100);clickSound()}if(e.id===selfId){$('damage').style.opacity=.65;setTimeout(()=>$('damage').style.opacity=0,160)}}
+ else if(e.type==='hit'){const victim=incoming.get(e.id)||players.get(e.id);field.hit(e,incoming.get(e.by)||players.get(e.by),victim);if(victim){const d=Math.hypot(victim.x-viewPlayer.x,victim.z-viewPlayer.z);if(!ambience?.cue('thump',.31*Math.max(0,1-d/24),0,.84))impactSound(.15*Math.max(0,1-d/24))}if(e.by===selfId){$('hitmarker').dataset.region=e.region||'chest';$('hitmarker').style.opacity=1;setTimeout(()=>$('hitmarker').style.opacity=0,100);clickSound()}if(e.id===selfId){$('damage').style.opacity=.65;setTimeout(()=>$('damage').style.opacity=0,160)}}
  else if(e.type==='down'){let target=incoming.get(e.id)||players.get(e.id),killer=incoming.get(e.by)||players.get(e.by);field.ragdoll(e,target?.team||0);feed(killer?.name||'Soldier',target?.name||'Soldier');}
  else if(e.type==='reload'){/* recorded Foley is synchronized by the actor animation */}
  else if(e.type==='reset'){field.reset();$('feed').replaceChildren();wasAlive=false}
@@ -126,7 +126,7 @@ if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=n
  field.pose(visual,dt+(ch?.pending||0),false);if(ch)ch.pending=0
  }else field.pose(visual,dt,q.id===selfId);if(!paused)ambience?.actor(visual,field.characters.get(q.id),p,yaw)}
  ambience?.weather(p,paused);if(frame%60===0)ambience?.prune(players);
- field.stepRags(dt);field.stepEffects(dt);$('crosshair').style.opacity=p.alive&&!paused?'1':'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ ((aim?.66:1)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
+ field.stepRags(dt);field.stepEffects(dt);$('crosshair').style.opacity=p.alive&&!paused?'1':'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (clamp(gameSpread(p,aim)/.014,.43,2.5)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
  }
  field.stepWeather?.(now/1000,viewPlayer);field.scene.render();frame++;
 }

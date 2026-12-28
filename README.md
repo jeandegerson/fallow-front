@@ -12,6 +12,9 @@ npm start
 ```
 Open http://localhost:8080. For GitHub Pages, set `SERVER_URL` in `docs/config.js` to the deployed secure WebSocket URL (ending in /play). Deploy server.js as a Node web service with npm install and npm start; health endpoint is /health.
 
-Controls: WASD move, mouse look, left mouse fire, right mouse aim, Shift sprint, C crouch, R reload, Tab scoreboard, Esc pause/release pointer. Mobile has left movement pad, right swipe look, Aim, Fire, Reload and Crouch controls.
+Controls: WASD move, mouse look, left mouse fire, right mouse aim, Shift sprint, Space jump, C crouch, R reload, Tab scoreboard, Esc pause/release pointer. Mobile has left movement pad, right swipe look, Aim, Fire, Reload, Jump and Crouch controls.
 
 No persistence or accounts in this prototype. Room codes are not authentication. Free server instances may cold-start and lose room state on restart. Ragdolls are visual physics on clients; the server owns damage and scores.
+
+
+Build 11 balances fictional avatar hit regions (head 100, helmet 70, chest 42, limb 23 HP) and makes crosshair size reflect virtual spread from movement and aiming. Practice NPCs use a reusable static navigation grid, bounded perception and short-term memories. Decisions are staggered, and all NPC actions go through the same game simulation as human input.

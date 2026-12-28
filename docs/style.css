@@ -43,3 +43,8 @@ html,body{height:100dvh;overscroll-behavior:none}body{--l:max(12px,env(safe-area
 .touch #aim{right:calc(var(--unit)*2.96);bottom:calc(var(--unit)*1.6)}
 
 .touch .touchbuttons button{min-width:0;padding:0}
+
+#hitmarker[data-region="helmet"]{color:#d8c7a2}
+#hitmarker[data-region="head"]{color:#edaa83}
+#hitmarker[data-region="limb"]{color:#d2d6c5;font-size:29px}
+#hitmarker[data-region="chest"]{color:#fff;font-size:35px}
