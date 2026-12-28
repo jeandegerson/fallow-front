@@ -9,7 +9,7 @@ export class Field {
   const mobile=navigator.maxTouchPoints>0;
   this.engine=new B.Engine(canvas,false,{preserveDrawingBuffer:false,stencil:false},false);
   this.engine.setHardwareScalingLevel(Math.max(1,Math.sqrt(innerWidth*innerHeight/(mobile?510000:1200000))));
-    this.scene=new B.Scene(this.engine);this.scene.clearColor=new B.Color4(.61,.67,.66,1);this.scene.fogMode=B.Scene.FOGMODE_EXP2;this.scene.fogColor=C('#9baba9');this.scene.fogDensity=.016;
+    this.scene=new B.Scene(this.engine);this.scene.clearColor=new B.Color4(.61,.67,.66,1);this.scene.fogMode=B.Scene.FOGMODE_EXP2;this.scene.fogColor=C('#919293');this.scene.fogDensity=.019;
   this.scene.ambientColor=C('#555851');this.scene.skipPointerMovePicking=true;
   this.camera=new B.FreeCamera('camera',V(30,12,-42),this.scene);this.camera.minZ=.15;this.camera.maxZ=220;this.camera.fov=.83;this.camera.inputs.clear();this.camera.setTarget(V(0,1,0));
   let hemi=new B.HemisphericLight('cloud light',V(-.3,1,.1),this.scene);hemi.intensity=.93;hemi.diffuse=C('#d4d8d0');hemi.groundColor=C('#676453');
@@ -20,7 +20,7 @@ export class Field {
   sky.infiniteDistance=true;sky.applyFog=false;sky.isPickable=false
   const skyMat=new B.StandardMaterial('sky wash',this.scene),tex=new B.DynamicTexture('cloud bank',{width:512,height:256},this.scene,false,B.Texture.NEAREST_SAMPLINGMODE)
   const ctx=tex.getContext(),g=ctx.createLinearGradient(0,0,0,256)
-  for(const [y,c] of [[0,'#526e88'],[.39,'#91a9b4'],[.5,'#e5dac0'],[.61,'#91a9b4'],[1,'#526e88']])g.addColorStop(y,c)
+  for(const [y,c] of [[0,'#3c4754'],[.39,'#767e88'],[.5,'#c5c1b5'],[.61,'#767e88'],[1,'#3c4754']])g.addColorStop(y,c)
   ctx.fillStyle=g;ctx.fillRect(0,0,512,256)
   for(let i=0;i<70;i++){let x=rand(0,512),y=rand(88,123);for(let j=0;j<15;j++){ctx.fillStyle='rgba(245,231,206,.085)';ctx.fillRect(x+rand(-18,18),y+rand(-3,3),rand(5,27),rand(1,4))}}
   tex.update();skyMat.disableLighting=true;skyMat.emissiveTexture=tex;sky.material=skyMat;this.ready=true;window.addEventListener('resize',()=>this.engine.resize());}
@@ -31,7 +31,7 @@ export class Field {
   if(kind==='plank'){for(let x=0;x<128;x+=16){c.fillStyle='#211b1455';c.fillRect(x,0,2,128);for(let i=0;i<12;i++)c.fillRect(x+rand(2,14),rand(0,128),1,rand(2,20));}}
   if(kind==='roof'){for(let y=0;y<128;y+=15){c.fillStyle='#20231f80';c.fillRect(0,y,128,3);for(let x=0;x<128;x+=22)c.fillRect(x+((y/15)%2?11:0),y,2,15)}}
   t.update();return t}
- makeMaterials(){const m=(n,c,tex,kind)=>this.mat(n,c,tex?this.texture(n,tex,kind):null);m('grass','#a7a58a','#676d4b');m('earth','#bcb098','#78755c');m('road','#b2a68f','#807866');m('stone','#b9b8a4','#888b7e','stone');m('wall','#b7b49c','#827e6a','stone');m('roof','#77796e','#68675a','roof');m('wood','#a39073','#77705c','plank');m('darkwood','#535345','#534b3c','plank');m('crate','#c2b096','#8c7854','plank');m('sandbag','#a6a18a','#a09476');m('trunk','#655b43');m('leaf0','#424e36');m('leaf1','#596044');m('leaf2','#746d43');m('leaf3','#626a50');m('rubble','#888a7f');m('window','#20251e');m('metal','#414643');m('blue','#697a68');m('red','#766658');m('blueLeg','#545b46');m('redLeg','#5b554a');m('skin','#b29b7e');m('helm0','#58634b');m('helm1','#777568');m('strap','#413c2d');m('boot','#34332b');m('rifle','#66543b');m('straw','#a49b62');m('cloud','#9caaa4');}
+ makeMaterials(){const m=(n,c,tex,kind)=>this.mat(n,c,tex?this.texture(n,tex,kind):null);m('grass','#a7a58a','#65614e');m('earth','#bcb098','#78755c');m('road','#b2a68f','#736859');m('stone','#b9b8a4','#827c72','stone');m('wall','#b7b49c','#827e6a','stone');m('roof','#77796e','#68675a','roof');m('wood','#a39073','#77705c','plank');m('darkwood','#535345','#534b3c','plank');m('crate','#c2b096','#8c7854','plank');m('sandbag','#a6a18a','#a09476');m('trunk','#655b43');m('leaf0','#424e36');m('leaf1','#596044');m('leaf2','#746d43');m('leaf3','#626a50');m('rubble','#888a7f');m('window','#20251e');m('metal','#414643');m('blue','#697a68');m('red','#766658');m('blueLeg','#545b46');m('redLeg','#5b554a');m('skin','#b29b7e');m('helm0','#58634b');m('helm1','#777568');m('strap','#413c2d');m('boot','#34332b');m('rifle','#66543b');m('straw','#a49b62');m('cloud','#9caaa4');}
  box(name,x,y,z,w,h,d,mat,shadow=true){let a=B.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},this.scene);a.position.set(x,y,z);a.material=this.m[mat];a.receiveShadows=true;a.isPickable=false;if(shadow)this.shadow.addShadowCaster(a);return a}
  ball(name,x,y,z,sx,sy,sz,mat,shadow=true){let a=B.MeshBuilder.CreateSphere(name,{segments:5,diameter:1},this.scene);a.convertToFlatShadedMesh();a.scaling.set(sx,sy,sz);a.position.set(x,y,z);a.material=this.m[mat];a.isPickable=false;a.receiveShadows=true;if(shadow)this.shadow.addShadowCaster(a);return a}
  ground(name,x,z,w,d,mat,y=.012){let a=B.MeshBuilder.CreateGround(name,{width:w,height:d,subdivisions:1},this.scene);a.position.set(x,y,z);a.material=this.m[mat];a.isPickable=false;a.receiveShadows=true;return a}
@@ -58,6 +58,20 @@ export class Field {
   // Roadside telegraph poles (non-interactive scenery).
   let prev=null;for(let z=-42;z<=42;z+=21){let x=6.6;this.box('pole',x,2.35,z,.19,4.7,.19,'darkwood');this.box('crossarm',x,4.25,z,1.45,.15,.18,'wood');if(prev!==null){for(let off of [-.55,.55]){let l=B.MeshBuilder.CreateLines('wire',{points:[V(x+off,4.25,prev),V(x+off,3.85,(z+prev)/2),V(x+off,4.25,z)]},this.scene);l.color=C('#464b42');l.isPickable=false}}prev=z}
   for(let i=0;i<13;i++){let x=rand(-57,57),z=rand(-51,51);if(Math.abs(x)<6||Math.abs(z)<5||WALLS.some(o=>Math.abs(x-o.x)<o.w/2+3&&Math.abs(z-o.z)<o.d/2+3))continue;let a=this.ground('mud scarring',x,z,rand(1,4),rand(1,3),'earth',.014);a.rotation.y=rand(0,3)}
+  // Weathered window recesses, wooden shutters and exposed beams.
+  for(const [x,z,w,d,ruin] of HOUSES){
+   for(const side of [-1,1]){
+    const u=x+side*w*.31,v=z-d/2-.31
+    if(!ruin||side>0){
+     this.box('recess',u,1.65,v,1.06,1.37,.09,'window',false)
+     for(const f of [-1,1])this.box('shutter',u+f*.79,1.65,v-.04,.46,1.38,.11,'darkwood',false)
+     this.box('mullion',u,1.65,v-.07,.07,1.37,.06,'wood',false)
+     this.box('sill',u,.92,v-.07,1.26,.13,.28,'wall',false)
+     this.box('crosspiece',u,1.83,v-.07,1.1,.08,.06,'wood',false)
+    }
+    if(ruin){const beam=this.box('broken beam',x+side*w*.38,2.13,z+d*.44,.18,.22,3.2,'darkwood');beam.rotation.x=side*.43}
+   }
+  }
   // Coarse grass blades with irregular shoulders along both lanes.
   for(let i=0;i<550;i++){
    let x=rand(4.7,8.5)*(rng()<.5?-1:1),z=rand(-53,53)
@@ -74,7 +88,7 @@ export class Field {
   this.scene.meshes.forEach(x=>{if(x.material)x.freezeWorldMatrix()});
  }
  roof(x,z,w,d,y,h){let p=[-w/2,y,-d/2,w/2,y,-d/2,0,y+h,-d/2,-w/2,y,d/2,w/2,y,d/2,0,y+h,d/2],ind=[0,2,1,3,4,5,0,3,5,0,5,2,1,2,5,1,5,4,0,1,4,0,4,3];let mesh=new B.Mesh('pitched roof',this.scene);let v=new B.VertexData();v.positions=p;v.indices=ind;let normals=[];B.VertexData.ComputeNormals(p,ind,normals);v.normals=normals;v.uvs=[0,0,1,0,.5,1,0,1,1,1,.5,0];v.applyToMesh(mesh);mesh.position.x=x;mesh.position.z=z;mesh.material=this.m.roof;mesh.receiveShadows=true;mesh.isPickable=false;this.shadow.addShadowCaster(mesh);return mesh;}
- tree(x,z,s){let h=rand(3.8,6.4)*s;let a=B.MeshBuilder.CreateCylinder('tree trunk',{height:h,diameterTop:.12*s,diameterBottom:.44*s,tessellation:5},this.scene);a.position.set(x,h/2,z);a.material=this.m.trunk;a.isPickable=false;a.receiveShadows=true;this.shadow.addShadowCaster(a);for(let j=0;j<3;j++){let c=this.ball('canopy',x+rand(-.85,.85)*s,h*.88+j*.62*s,z+rand(-.85,.85)*s,rand(1.9,3.4)*s,rand(1.8,3.1)*s,rand(1.9,3.3)*s,'leaf'+Math.floor(rand(0,4)));c.rotation.y=rand(0,4)}}
+ tree(x,z,s){let h=rand(4.1,7.6)*s;let a=B.MeshBuilder.CreateCylinder('tree trunk',{height:h,diameterTop:.12*s,diameterBottom:.44*s,tessellation:5},this.scene);a.position.set(x,h/2,z);a.material=this.m.trunk;a.isPickable=false;a.receiveShadows=true;this.shadow.addShadowCaster(a);for(let j=0;j<3;j++){let c=this.ball('canopy',x+rand(-.85,.85)*s,h*.88+j*.62*s,z+rand(-.85,.85)*s,rand(1.9,3.4)*s,rand(1.8,3.1)*s,rand(1.9,3.3)*s,'leaf'+Math.floor(rand(0,4)));c.rotation.y=rand(0,4);c.scaling.y*=1.48;c.rotation.z=rand(-.32,.32)}}
  soldier(id,team){let root=new B.TransformNode('soldier '+id,this.scene);const parts={};const color=team?'red':'blue',leg=team?'redLeg':'blueLeg',helm='helm'+team;
   const part=(n,w,h,d,x,y,z,m)=>{let a=this.box('soldier '+n,0,0,0,w,h,d,m);a.parent=root;a.position.set(x,y,z);parts[n]=a;return a};
   part('torso',.46,.58,.31,0,1.17,0,color);part('pelvis',.40,.25,.28,0,.82,0,leg);
@@ -112,7 +126,9 @@ export class Field {
  view(p,yaw,pitch,aim,dt){let height=p.crouch?1.15:1.72,dist=aim?2.65:4.35,side=aim?.62:.82;
  let pivot=V(p.x,height,p.z),dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
  let target=pivot.subtract(dir.scale(dist)).add(right.scale(side)).add(V(0,aim?.06:.24,0));
- target.y=Math.max(.32,target.y);let v=target.subtract(pivot),length=v.length(),n=v.normalize(),max=length;for(let w of WALLS)max=Math.min(max,rayBox(pivot.x,pivot.y,pivot.z,n.x,n.y,n.z,w));target=pivot.add(n.scale(Math.max(.28,max-.18)));
+ target.y=Math.max(.32,target.y);let v=target.subtract(pivot),length=v.length(),n=v.normalize(),max=length;for(let w of WALLS)max=Math.min(max,rayBox(pivot.x,pivot.y,pivot.z,n.x,n.y,n.z,w));const limit=Math.max(.28,max-.18);
+ this.boom=Math.min(limit,(this.boom??limit)+dt*7);
+ target=pivot.add(n.scale(this.boom));
  this.camera.position.copyFrom(target);this.camera.setTarget(target.add(dir.scale(30)));this.camera.fov+=( (aim?.60:.83)-this.camera.fov)*Math.min(1,dt*12);return {pivot,dir,camera:target}}
  aim(p,yaw,pitch){let dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));let c=this.camera.position;let t=42;
  for(let w of WALLS){let d=rayBox(c.x,c.y,c.z,dir.x,dir.y,dir.z,w);if(d>0.05)t=Math.min(t,d)}

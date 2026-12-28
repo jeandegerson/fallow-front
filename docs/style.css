@@ -18,3 +18,13 @@ html,body{height:100dvh;overscroll-behavior:none}body{--l:max(12px,env(safe-area
 @media(orientation:portrait){.touch #rotate{display:grid;place-items:center;position:fixed;inset:0;z-index:11;background:#192117;text-align:center;font:bold 17px Georgia}}
 @media(max-height:440px){.touch #lobby{padding-top:10px;padding-bottom:var(--b)}.touch .intro{margin:4px 0;padding:10px 0;grid-template-columns:1fr 1.15fr;gap:10px}.touch .form input,.touch .primary,.touch .secondary{padding:9px}.touch .or{margin:8px 0}.touch .primary small{display:none}.touch .brand{height:33px}.touch #status{margin-top:6px}.touch #minimap{width:65px;height:65px}.touch .pausecard{padding:16px}.touch .topbar{left:46%}}
 @media(max-height:355px){.touch .touchbuttons{grid-template-columns:repeat(3,44px);gap:3px}.touch #invite{top:0;right:151px}.touch .team span,.touch .time span:last-child{display:none}.touch .team{min-width:30px}.touch .topbar{left:38%}.touch .intro{padding:0}.touch .premise{font-size:13px}}
+.touch #joystick{left:calc(var(--l) + clamp(17px,4vw,54px));bottom:calc(var(--b) + clamp(62px,17vh,140px));width:clamp(103px,27vh,148px)}
+.touch .touchbuttons{display:block;position:absolute;right:calc(var(--r) + 2vw);bottom:calc(var(--b) + clamp(55px,15vh,130px));width:0;height:0;--unit:clamp(44px,12vh,64px)}
+.touch .touchbuttons button{position:absolute;width:var(--unit);height:var(--unit);bottom:0;right:0;background:#19201994;border:1px solid #efead997;font-size:10px}
+.touch #fire{width:calc(var(--unit)*1.64);height:calc(var(--unit)*1.64);right:calc(var(--unit)*.3);bottom:calc(var(--unit)*1.26);background:#9a744989}
+.touch #aim{right:calc(var(--unit)*2.2);bottom:calc(var(--unit)*1.6)}
+.touch #reload{right:calc(var(--unit)*1.4)}
+.touch #crouch{right:0}
+.touch #run{position:fixed;left:calc(var(--l) + 4vw + clamp(113px,29vh,156px));bottom:calc(var(--b) + clamp(64px,18vh,148px))}
+.touch #lookpad{width:64%;top:52px}.touch #feed{top:54px;right:calc(var(--r) + 70px)}
+.touch #toast{top:20%;bottom:auto}.touch #aim.active,.touch #run.active,.touch #crouch.active{background:#dad3ac;color:#20221a}

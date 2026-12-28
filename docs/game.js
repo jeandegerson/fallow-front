@@ -4,7 +4,7 @@ import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const query=new URLSearchParams(location.search), touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
 let field=null, mode='menu',socket=null,local=null,selfId=null,state=null,players=new Map(),viewPlayer=null,paused=false,scoreOpen=false,yaw=0,pitch=-.12,fire=false,aim=false,crouch=false,sprint=false,reload=false,moveX=0,moveZ=0,frame=0,lastSent=0,simAccum=0,lastUpdate=0,wasAlive=false,roomCode='',toastTimer,dragLook=null,connected=false;
-let sound=null, lastCombat=0, bootTime=performance.now()/1000, menuName='Rifleman', lastPointerLock=0;
+let correctionX=0,correctionZ=0,prevX=0,prevZ=0;let sound=null, lastCombat=0, bootTime=performance.now()/1000, menuName='Rifleman', lastPointerLock=0;
 $('room').value=(query.get('room')||'').replace(/[^a-zA-Z0-9]/g,'').slice(0,8).toUpperCase();
 try{$('callsign').value=localStorage.getItem('fallow-callsign')||''}catch{}
 const status=(s,error=false)=>{$('status').textContent=s;$('status').classList.toggle('error',error)};
@@ -31,8 +31,15 @@ function join(code){if(!field)return;saveName();audioStart();code=String(code||'
 function returnMenu(message='Ready — choose practice or a private room.',error=false){if(socket){socket.onclose=null;socket.close();socket=null}mode='menu';connected=false;local=null;selfId=null;paused=false;state=null;players.clear();viewPlayer=null;field?.reset();resetInput();if(document.pointerLockElement)document.exitPointerLock();$('hud').hidden=true;$('lobby').hidden=false;$('join').disabled=$('create').disabled=false;status(message,error);$('room').value=roomCode!=='PRACTICE'?roomCode:$('room').value}
 function formatTime(t){t=Math.max(0,Math.ceil(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
 function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state=s;lastUpdate=performance.now();let incoming=new Map(s.players.map(p=>[p.id,p]));let p=incoming.get(selfId);if(!p)return;
- if(first||p.alive&&!wasAlive||!viewPlayer){yaw=p.yaw;pitch=-.12;viewPlayer={...p,input:{}};crouch=false}
- else if(mode==='online'){let dx=p.x-viewPlayer.x,dz=p.z-viewPlayer.z,d=Math.hypot(dx,dz);let factor=d>2.7?1:.21;let px=viewPlayer.x+dx*factor,pz=viewPlayer.z+dz*factor;Object.assign(viewPlayer,p,{x:px,z:pz,input:viewPlayer.input})}else Object.assign(viewPlayer,p,{input:viewPlayer.input});
+ if(first||p.alive&&!wasAlive||!viewPlayer){correctionX=correctionZ=simAccum=0;prevX=p.x;prevZ=p.z;yaw=p.yaw;pitch=-.12;viewPlayer={...p,input:{}};crouch=false}
+ else {
+ const {x,z,input}=viewPlayer
+ if(mode==='online'){
+   correctionX=p.x-x;correctionZ=p.z-z
+   if(Math.hypot(correctionX,correctionZ)>3){Object.assign(viewPlayer,p);correctionX=correctionZ=0}
+ }
+ Object.assign(viewPlayer,p,{x:Math.abs(p.x-x)>3?p.x:x,z:Math.abs(p.z-z)>3?p.z:z,input})
+ }
  for(let id of players.keys())if(!incoming.has(id))field.remove(id);
  for(let e of s.events||[]){if(e.type==='shot'){field.tracer(e);if(e.id===selfId){soundShot(.19);lastCombat=performance.now();if(!touch)canvas.style.cursor='none'}else{let d=Math.hypot(e.from[0]-viewPlayer.x,e.from[2]-viewPlayer.z);if(d<45)soundShot(.12*(1-d/49))}}
  else if(e.type==='hit'){if(e.by===selfId){$('hitmarker').style.opacity=1;setTimeout(()=>$('hitmarker').style.opacity=0,100);clickSound()}if(e.id===selfId){$('damage').style.opacity=.65;setTimeout(()=>$('damage').style.opacity=0,160)}}
@@ -59,8 +66,14 @@ function currentInput(p){let x=moveX+(keys.has('KeyD')||keys.has('ArrowRight')?1
 function loop(){let dt=Math.min(.08,field.engine.getDeltaTime()/1000||.016);let now=performance.now();
  if(mode==='menu'){field.menu(now/1000-bootTime)}else if(viewPlayer){
  let p=viewPlayer;
- if(p.alive){field.view(p,yaw,pitch,aim,dt);let input=currentInput(p);if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){local.tick(1/30);simAccum-=1/30}if(now-lastSent>45){applyState(local.snapshot());lastSent=now;reload=false}}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)}if(now-lastSent>33&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
- }else{field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
+ if(p.alive){let input=currentInput(p);if(mode==='practice'&&!paused){local.input(selfId,input);simAccum+=dt;while(simAccum>=1/30){const actor=local.players.get(selfId);prevX=actor.x;prevZ=actor.z;local.tick(1/30);simAccum-=1/30}
+ const actor=local.players.get(selfId),alpha=simAccum*30;
+ p.x=prevX+(actor.x-prevX)*alpha;p.z=prevZ+(actor.z-prevZ)*alpha;
+if(now-lastSent>45){applyState(local.snapshot());lastSent=now;reload=false}}else if(mode==='online'){if(!paused){p.input={...input,yaw};move(p,dt)
+ const error=Math.hypot(correctionX,correctionZ),slack=Math.hypot(input.mx,input.mz)>.05?.32:.005
+ if(error>slack){const k=(1-Math.exp(-dt*6))*(error-slack)/error;
+ p.x+=correctionX*k;p.z+=correctionZ*k;correctionX*=1-k;correctionZ*=1-k}}if(now-lastSent>33&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input}));lastSent=now;reload=false}}
+ field.view(viewPlayer,yaw,pitch,aim,dt); }else{field.view(p,yaw,pitch,false,dt);if(mode==='practice'&&!paused){local.tick(dt);if(now-lastSent>45){applyState(local.snapshot());lastSent=now}}else if(mode==='online'&&now-lastSent>100&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'input',input:{yaw,pitch}}));lastSent=now}}
  for(let q of players.values()){let visual=q.id===selfId?{...viewPlayer,yaw,pitch,aim,crouch,moving:p.alive&&!paused&&(Math.hypot(moveX,moveZ)>.1||['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys.has(k))),sprint:sprint||keys.has('ShiftLeft')}:q;field.pose(visual,dt,q.id===selfId)}
  field.stepRags(dt);field.stepEffects(dt);$('crosshair').style.opacity=p.alive&&!paused?'1':'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (aim?.66:1)+')';
  }
@@ -78,8 +91,8 @@ window.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas)
 window.addEventListener('contextmenu',e=>{if(mode!=='menu')e.preventDefault()});
 document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas){lastPointerLock=performance.now();dragLook=null}else if(mode!=='menu'&&!touch&&performance.now()-lastPointerLock>500&&!paused)pauseGame()});
 let stick=null;const joy=$('joystick'),knob=joy.querySelector('i');
-function stickMove(e){let rect=joy.getBoundingClientRect(),x=e.clientX-(rect.left+rect.width/2),y=e.clientY-(rect.top+rect.height/2),r=rect.width*.35,l=Math.max(r,Math.hypot(x,y));moveX=x/l;moveZ=-y/l;knob.style.transform='translate('+moveX*r+'px,'+(-moveZ*r)+'px)'}
-joy.addEventListener('pointerdown',e=>{e.preventDefault();stick=e.pointerId;joy.setPointerCapture(stick);stickMove(e)});joy.addEventListener('pointermove',e=>{if(e.pointerId===stick)stickMove(e)});function stickEnd(e){if(e.pointerId===stick){stick=null;moveX=moveZ=0;knob.style.transform=''}}joy.addEventListener('pointerup',stickEnd);joy.addEventListener('pointercancel',stickEnd);
+function stickMove(e){let rect=joy.getBoundingClientRect(),x=e.clientX-(rect.left+rect.width/2),y=e.clientY-(rect.top+rect.height/2),r=rect.width*.35,l=Math.max(r,Math.hypot(x,y));const strength=clamp((Math.hypot(x,y)/r-.14)/.75,0,1),len=Math.hypot(x,y)||1;moveX=x/len*strength;moveZ=-y/len*strength;if(Math.abs(moveX)<.085)moveX=0;if(Math.abs(moveZ)<.085)moveZ=0;knob.style.transform='translate('+moveX*r+'px,'+(-moveZ*r)+'px)'}
+joy.addEventListener('pointerdown',e=>{e.preventDefault();if(stick!==null)return;stick=e.pointerId;joy.setPointerCapture(stick);stickMove(e)});joy.addEventListener('pointermove',e=>{if(e.pointerId===stick)stickMove(e)});function stickEnd(e){if(e.pointerId===stick){stick=null;moveX=moveZ=0;knob.style.transform=''}}joy.addEventListener('pointerup',stickEnd);joy.addEventListener('pointercancel',stickEnd);
 const look=$('lookpad');let lookId=null,lx=0,ly=0;look.addEventListener('pointerdown',e=>{e.preventDefault();if(lookId!==null)return;lookId=e.pointerId;lx=e.clientX;ly=e.clientY;look.setPointerCapture(lookId)});look.addEventListener('pointermove',e=>{if(lookId!==e.pointerId)return;aimDelta(e.clientX-lx,e.clientY-ly);lx=e.clientX;ly=e.clientY});function lookEnd(e){if(e.pointerId===lookId)lookId=null}look.addEventListener('pointerup',lookEnd);look.addEventListener('pointercancel',lookEnd);
 function held(id,fn){let b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);fn(true);b.classList.add('active');audioStart()});for(let ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>{fn(false);b.classList.remove('active')})}
 held('fire',v=>fire=v);$('run').onclick=()=>{sprint=!sprint;$('run').classList.toggle('active',sprint)};$('aim').onclick=()=>{aim=!aim;$('aim').classList.toggle('active',aim)};$('crouch').onclick=()=>{crouch=!crouch;$('crouch').classList.toggle('active',crouch)};$('reload').onclick=()=>{reload=true;audioStart()};
@@ -103,7 +116,7 @@ wide.onclick=async()=>{
 tip.onclick=()=>tip.hidden=true
 for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,resizeGame)
 window.visualViewport?.addEventListener('resize',resizeGame)
-window.addEventListener('resize',()=>{resetInput();stick=lookId=null;knob.style.transform='';resizeGame()})
+window.addEventListener('resize',resizeGame)
 new MutationObserver(resizeGame).observe($('hud'),{attributes:true,attributeFilter:['hidden']})
 new MutationObserver(resizeGame).observe($('pausemenu'),{attributes:true,attributeFilter:['hidden']})
 resizeGame()
