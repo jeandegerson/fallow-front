@@ -8,14 +8,29 @@ const rooms=new Map(),clients=new Map(),root=resolve('docs'),MAX_ROOMS=16,MAX_PL
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.mp3':'audio/mpeg','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{
  let path;try{path=new URL(req.url,'http://localhost').pathname}catch{res.writeHead(400).end();return}
- if(path==='/health'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,rooms:rooms.size,players:clients.size,build:22}));return}
+ if(path==='/health'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,rooms:rooms.size,players:clients.size,build:23}));return}
  const name=path==='/'?'index.html':path.slice(1);
  if(!/^[a-zA-Z0-9_.-]+$/.test(name)){res.writeHead(404).end();return}
  try{let b=await readFile(resolve(root,name));res.writeHead(200,{'Content-Type':types[extname(name)]||'application/octet-stream','X-Content-Type-Options':'nosniff'}).end(b)}catch{res.writeHead(404).end('Not found')}
 });
 const wss=new WebSocketServer({server,path:'/play',maxPayload:2048,perMessageDeflate:false});
 const send=(ws,d)=>{if(ws.readyState===WebSocket.OPEN&&ws.bufferedAmount<65536)ws.send(JSON.stringify(d))};
-function leave(ws){let c=clients.get(ws);if(!c)return;if(c.room){c.room.remove(c.id);if(!c.room.players.size)rooms.delete(c.room.code);c.releaseFire=false;c.pending=null;c.room=null}}
+// Only clients that understand resumption reserve a seat on transport loss.
+const sessions=new Map(), grace=600000;
+function park(c){
+ if(!c.room||!c.token||c.until)return;
+ c.until=Date.now()+grace;
+ c.pending=null;c.releaseFire=false;
+ const p=c.room.players.get(c.id);
+ if(p)p.input={yaw:p.yaw,pitch:p.pitch};
+}
+function discard(c){
+ sessions.delete(c.token);
+ c.room.remove(c.id);
+ if(!c.room.players.size)rooms.delete(c.room.code);
+ c.room=null;c.token=null;c.until=0;
+}
+function leave(ws){let c=clients.get(ws);if(!c)return;if(c.room)discard(c)}
 wss.on('connection',ws=>{
  if(clients.size>=MAX_ROOMS*MAX_PLAYERS){ws.close(1013);return}
  const c={id:randomUUID(),room:null,last:Date.now(),count:0,window:Date.now(),alive:true};clients.set(ws,c);
@@ -23,6 +38,22 @@ wss.on('connection',ws=>{
  ws.on('message',raw=>{
  let now=Date.now();if(now-c.window>1000){c.count=0;c.window=now}if(++c.count>80){ws.close(1008,'Rate limit');return}
  let m;try{m=JSON.parse(raw.toString())}catch{return}if(!m||typeof m!=='object')return;
+ if(m.type==='suspend'){park(c);return}
+ if(m.type==='resume'){
+  const saved=sessions.get(m.token);
+  if(!saved||(c.room&&saved!==c)||(saved.until&&saved.until<=now)){
+   send(ws,{type:'error',message:'Your reserved place expired. Join again or host a new game.'});return;
+  }
+  if(saved!==c){
+   c.id=saved.id;c.room=saved.room;c.token=saved.token;
+   saved.room=null;saved.token=null;
+   saved.ws?.close(1000,'Resumed elsewhere');
+  }
+  c.until=0;c.ws=ws;c.last=now;sessions.set(c.token,c);
+  const p=c.room.players.get(c.id);
+  send(ws,{type:'joined',id:c.id,room:c.room.code,team:p.team,token:c.token,state:c.room.snapshot(false)});
+  return;
+ }
  if(m.type==='join'){
   if(c.room)return;
   let code=String(m.room||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);
@@ -34,8 +65,9 @@ wss.on('connection',ws=>{
   let name=String(m.name||'Rifleman').replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,20)||'Rifleman';
   let team=m.team===0||m.team===1?m.team:null;const counts=[0,0];for(const q of room.players.values())counts[q.team]++;if(team!==null&&counts[team]>counts[1-team])team=1-team;
   let p=room.add(c.id,name,false,team,m.classId);c.room=room;c.last=now;
-  send(ws,{type:'joined',id:c.id,room:code,team:p.team,state:room.snapshot(false)});
- }else if(m.type==='input'&&c.room){// Keep brief button presses until the next simulation step, even if a release arrives first.
+  if(m.resumable===true){c.token=randomUUID();c.ws=ws;sessions.set(c.token,c)}
+  send(ws,{type:'joined',token:c.token,id:c.id,room:code,team:p.team,state:room.snapshot(false)});
+ }else if(m.type==='input'&&c.room&&!c.until){// Keep brief button presses until the next simulation step, even if a release arrives first.
   const previous=c.pending;if(m.input?.fire)c.releaseFire=false;
   c.room.input(c.id,m.input);
   const input=c.room.players.get(c.id)?.input;
@@ -46,15 +78,18 @@ wss.on('connection',ws=>{
   }
   c.last=now}else if(m.type==='leave'){leave(ws)}
  });
- ws.on('close',()=>{leave(ws);clients.delete(ws)});ws.on('error',()=>{});
+ ws.on('close',()=>{if(c.room&&c.token){park(c);c.ws=null}else leave(ws);clients.delete(ws)});ws.on('error',()=>{});
 });
 let ticks=0,last=performance.now();let loop=setInterval(()=>{
  let now=performance.now(),dt=Math.min(.065,(now-last)/1000);last=now;
  for(let c of clients.values())if(c.room&&Date.now()-c.last>500){let p=c.room.players.get(c.id);if(p)p.input={yaw:p.yaw,pitch:p.pitch}}
- for(let room of rooms.values()){room.tick(dt);if(ticks%2===0||room.events.length){let snap=room.snapshot();for(let [ws,c] of clients)if(c.room===room)send(ws,snap)}}ticks++;
+ const active=new Set();
+ for(const c of clients.values())if(c.room&&!c.until)active.add(c.room);
+ for(const room of active){room.tick(dt);if(ticks%2===0||room.events.length){let snap=room.snapshot();for(let [ws,c] of clients)if(c.room===room&&!c.until)send(ws,snap)}}ticks++;
  for(const c of clients.values()){if(c.releaseFire&&c.pending)c.pending.fire=false;c.releaseFire=false;c.pending=null}
 },33);
+const expiry=setInterval(()=>{for(const c of sessions.values())if(c.until&&Date.now()>=c.until){discard(c);c.ws?.close(1000,'Expired')}},1000);
 let heartbeat=setInterval(()=>{for(let[ws,c]of clients){if(!c.alive){ws.terminate();continue}c.alive=false;ws.ping()}},30000);
 server.listen(Number(process.env.PORT||8080),'0.0.0.0',()=>console.log('Rifleman at the Front listening'));
-function shutdown(){clearInterval(loop);clearInterval(heartbeat);wss.close();server.close();for(let ws of clients.keys())ws.close(1001,'Restarting')}
+function shutdown(){clearInterval(expiry);clearInterval(loop);clearInterval(heartbeat);wss.close();server.close();for(let ws of clients.keys())ws.close(1001,'Restarting')}
 process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown);

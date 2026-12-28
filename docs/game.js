@@ -34,16 +34,79 @@ function pointer(){if(touch||document.pointerLockElement===canvas)return;try{let
 function enter(kind,id,code,snap){jumpSeq=0;fireSeq=0;throwSeq=0;slot='rifle';throwHeldAt=0;switchPending=false;mode=kind;document.body.classList.remove('menu-mode');selfId=id;roomCode=code;connected=kind==='online';state=null;players.clear();field.reset();paused=false;scoreOpen=false;wasAlive=false;viewPlayer=null;pitch=-.12;resetInput();crouch=false;
  $('lobby').hidden=true;$('classmenu').hidden=true;disposeClassPreview();$('hud').hidden=false;$('scoreboard').hidden=true;$('pausemenu').hidden=true;$('invite').hidden=kind!=='online';$('roomtag').textContent=kind==='online'?'ROOM '+code:'PRACTICE';$('copy').hidden=kind!=='online';$('feed').replaceChildren();$('announcement').hidden=true;audioStart();ambience?.start();applyState(snap,true);previousFrame=performance.now();nextFrame=0;field.engine.runRenderLoop(loop);if(!touch){toast('Click the battlefield to capture the mouse. ESC to pause.')}else toast('Drag farther on the left to jog or run. Swipe on the right to look.');}
 function ensureField(){if(field)return true;try{field=new Field(canvas);return true}catch(e){console.error(e);status(e.message+' Try a WebGL-capable browser.',true);return false}}
-function practice(){saveName();audioStart();if(socket){socket.onclose=null;socket.close();socket=null}$('join').disabled=$('create').disabled=false;if(!ensureField())return;local=new Match('PRACTICE');let p=local.add('you',menuName,false,selectedTeam,selectedClass);const bots=['Miller','Rowan','Hale','Bauer','Voss','Keller','Falk'];for(let i=0;i<bots.length;i++)local.add('bot'+i,bots[i],true,i<3?selectedTeam:1-selectedTeam);enter('practice','you','PRACTICE',local.snapshot())}
+function practice(){forgetSeat();saveName();audioStart();if(socket){socket.onclose=null;socket.close();socket=null}$('join').disabled=$('create').disabled=false;if(!ensureField())return;local=new Match('PRACTICE');let p=local.add('you',menuName,false,selectedTeam,selectedClass);const bots=['Miller','Rowan','Hale','Bauer','Voss','Keller','Falk'];for(let i=0;i<bots.length;i++)local.add('bot'+i,bots[i],true,i<3?selectedTeam:1-selectedTeam);enter('practice','you','PRACTICE',local.snapshot())}
 function endpoint(){if(SERVER_URL)return SERVER_URL;return location.hostname==='localhost'||location.hostname==='127.0.0.1'? (location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/play':null}
-function join(code,create=false){saveName();audioStart();code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<4||code.length>8){status('Enter a room code of 4–8 letters or numbers.',true);return}let end=endpoint();if(!end){status('The multiplayer server is not configured yet. Solo practice is ready.',true);return}if(!ensureField())return;
+function join(code,create=false){forgetSeat();saveName();audioStart();code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<4||code.length>8){status('Enter a room code of 4–8 letters or numbers.',true);return}let end=endpoint();if(!end){status('The multiplayer server is not configured yet. Solo practice is ready.',true);return}if(!ensureField())return;
  if(socket){socket.onclose=null;socket.close()}status('Connecting to the front… free servers may need a moment.');$('join').disabled=$('create').disabled=true;
- let ws;try{ws=new WebSocket(end)}catch{status('Server address is unavailable.',true);$('join').disabled=$('create').disabled=false;return}socket=ws;
- let failure;let timeout=setTimeout(()=>{if(mode==='menu'&&socket===ws){failure='Server did not respond. Try again in a moment.';ws.close()}},95000);
- ws.onopen=()=>{if(socket!==ws)return;ws.send(JSON.stringify({type:'join',create,room:code,name:menuName,team:selectedTeam,classId:selectedClass}))};ws.onmessage=ev=>{if(socket!==ws)return;let msg;try{msg=JSON.parse(ev.data)}catch{return}if(msg.type==='joined'){clearTimeout(timeout);$('join').disabled=$('create').disabled=false;enter('online',msg.id,msg.room,msg.state);toast('Room '+msg.room+' · '+(msg.team?'German / Ember':'American / Able')+(msg.team!==selectedTeam?' (balanced teams)':'') )}else if(msg.type==='state'&&mode==='online')applyState(msg);else if(msg.type==='error'){clearTimeout(timeout);failure=msg.message;ws.close()}};
- ws.onclose=()=>{clearTimeout(timeout);if(socket!==ws)return;$('join').disabled=$('create').disabled=false;if(mode==='online'){returnMenu('Connection ended. Rejoin with the same room code.',true)}else status(failure||'Could not connect. Check the server and try again.',true)};ws.onerror=()=>{if(mode==='menu')status('Connection unavailable; retry once the server is awake.',true)}
+ connect({type:'join',resumable:true,create,room:code,name:menuName,team:selectedTeam,classId:selectedClass})
 }
-function returnMenu(message='Ready — choose practice or a private room.',error=false){if(socket){socket.onclose=null;socket.close();socket=null}mode='menu';document.body.classList.add('menu-mode');field?.engine.stopRenderLoop(loop);ambience?.stop();connected=false;local=null;selfId=null;paused=false;state=null;players.clear();viewPlayer=null;field?.reset();$('scope').hidden=true;$('classmenu').hidden=true;disposeClassPreview();resetInput();if(document.pointerLockElement)document.exitPointerLock();$('hud').hidden=true;$('lobby').hidden=false;$('join').disabled=$('create').disabled=false;status(message,error);$('room').value=roomCode!=='PRACTICE'?roomCode:$('room').value}
+let seat=null,retryTimer,deadlineTimer,attempt=0,away=false,recovering=false;
+const seatKey='rifleman.seat';
+function saveSeat(value){
+ seat=value;
+ try{if(value)sessionStorage.setItem(seatKey,JSON.stringify(value));else sessionStorage.removeItem(seatKey)}catch{}
+}
+function forgetSeat(){
+ clearTimeout(retryTimer);clearTimeout(deadlineTimer);
+ attempt=0;recovering=false;saveSeat(null);
+}
+function recover(){
+ clearTimeout(retryTimer);
+ if(!seat||document.hidden||away)return;
+ recovering=true;
+ if(mode==='online')toast('Reconnecting to '+seat.room+'…');
+ else status('Returning to room '+seat.room+'…');
+ connect({type:'resume',token:seat.token});
+}
+function retry(){
+ if(!seat||away||document.hidden)return;
+ recovering=true;
+ if(++attempt>75){returnMenu('Connection lost. Check your network and join again.',true);return}
+ clearTimeout(retryTimer);
+ retryTimer=setTimeout(recover,Math.min(8000,400*2**attempt));
+}
+function connect(request){
+ const restoring=request.type==='resume';
+ clearTimeout(deadlineTimer);
+ if(socket){socket.onclose=null;socket.close();socket=null}
+ let ws;
+ try{ws=new WebSocket(endpoint())}catch{if(restoring)retry();else returnMenu('Server address unavailable.',true);return}
+ socket=ws;
+ deadlineTimer=setTimeout(()=>{
+  if(socket!==ws)return;
+  socket=null;ws.close();
+  if(restoring)retry();else returnMenu('Server did not respond. Try again in a moment.',true);
+ },restoring?10000:95000);
+ ws.onopen=()=>{if(socket===ws)ws.send(JSON.stringify(request))};
+ ws.onmessage=ev=>{
+  if(socket!==ws)return;
+  let msg;try{msg=JSON.parse(ev.data)}catch{return}
+  if(msg.type==='joined'){
+   clearTimeout(deadlineTimer);attempt=0;recovering=false;
+   saveSeat(msg.token?{token:msg.token,room:msg.room}:null);
+   $('join').disabled=$('create').disabled=false;
+   if(mode==='online'){
+    const facing={yaw,pitch};resetInput();applyState(msg.state,true);
+    yaw=facing.yaw;pitch=facing.pitch;
+   }else enter('online',msg.id,msg.room,msg.state);
+   const p=msg.state.players.find(p=>p.id===msg.id);
+   jumpSeq=p.jumpToken||0;fireSeq=p.fireConsumed||0;throwSeq=p.throwConsumed||0;
+   previousFrame=performance.now();nextFrame=0;
+   resizeGame();
+   toast((restoring?'Returned to room ':'Room ')+msg.room+' · '+(msg.team?'German / Ember':'American / Able')+(msg.team!==selectedTeam?' (balanced teams)':''));
+   if(document.hidden||away)parkGame();
+  }else if(msg.type==='state'&&mode==='online'&&!away&&!recovering)applyState(msg);
+  else if(msg.type==='error')returnMenu(msg.message,true);
+ };
+ ws.onclose=()=>{
+  if(socket!==ws)return;
+  clearTimeout(deadlineTimer);socket=null;
+  if(seat)retry();else returnMenu('Connection ended. Please try again.',true);
+ };
+}
+function returnMenu(message='Ready — choose practice or a private room.',error=false){
+ if(seat&&socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'leave'}));
+ forgetSeat();if(socket){socket.onclose=null;socket.close();socket=null}mode='menu';document.body.classList.add('menu-mode');field?.engine.stopRenderLoop(loop);ambience?.stop();connected=false;local=null;selfId=null;paused=false;state=null;players.clear();viewPlayer=null;field?.reset();$('scope').hidden=true;$('classmenu').hidden=true;disposeClassPreview();resetInput();if(document.pointerLockElement)document.exitPointerLock();$('hud').hidden=true;$('lobby').hidden=false;$('join').disabled=$('create').disabled=false;status(message,error);$('room').value=roomCode!=='PRACTICE'?roomCode:$('room').value}
 function formatTime(t){t=Math.max(0,Math.ceil(t));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
 function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state=s;lastUpdate=performance.now();let incoming=new Map(s.players.map(p=>[p.id,p]));let p=incoming.get(selfId);if(!p)return;
  if(first||p.alive&&!wasAlive||!viewPlayer){correctionX=correctionZ=simAccum=0;prevX=p.x;prevZ=p.z;prevY=p.y||0;yaw=p.yaw;pitch=-.12;viewPlayer={...p,input:{}};crouch=false;slot='rifle';throwHeldAt=0;switchPending=false;fire=false;tapUntil=0}
@@ -108,7 +171,7 @@ function currentInput(p){let x=stickX+(keys.has('KeyD')||keys.has('ArrowRight')?
 let previousFrame=0,nextFrame=0,slowFrames=0,qualityAt=0
 function loop(){
  const now=performance.now()
- if(document.hidden||mode==='menu')return
+ if(document.hidden||away||mode==='menu'||recovering)return
  const idle=paused
  const interval=idle?(paused?250:125):touch?1000/30:0
  if(now+.8<nextFrame&&idle===loop.idle)return
@@ -179,7 +242,28 @@ async function invite(){let url=new URL(location.href);url.search='';url.searchP
 window.addEventListener('keydown',e=>{if(mode==='menu')return;if(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.repeat)return;
  if(e.code==='Space')requestJump();if(e.code==='KeyC'&&!(viewPlayer?.y>0))crouch=!crouch;if(e.code==='KeyR')reload=true;if(e.code==='KeyQ')switchSlot();if(e.code==='Tab')toggleScores(true);if(e.code==='Escape'){if(!paused)pauseGame();else resume()}});
 window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')toggleScores(false)});
-window.addEventListener('blur',resetInput);document.addEventListener('visibilitychange',()=>{if(document.hidden)ambience?.stop();else if(mode!=='menu')ambience?.start();resetInput();previousFrame=performance.now();nextFrame=0});
+function parkGame(){
+ away=true;resetInput();toggleScores(false);ambience?.stop();clearTimeout(retryTimer);
+ if(seat&&socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'suspend'}));
+}
+function foreground(){
+ if(document.hidden)return;
+ const wasAway=away;away=false;
+ previousFrame=performance.now();nextFrame=0;
+ resizeGame();
+ if(wasAway&&mode!=='menu'){audioStart();ambience?.start()}
+ if(wasAway&&seat)recover();
+}
+window.addEventListener('blur',resetInput);
+document.addEventListener('visibilitychange',()=>document.hidden?parkGame():foreground());
+window.addEventListener('pagehide',parkGame);
+window.addEventListener('pageshow',foreground);
+window.addEventListener('focus',foreground);
+window.addEventListener('online',()=>{if(recovering)recover()});
+setInterval(()=>{
+ if(mode==='online'&&seat&&!recovering&&!document.hidden&&!away&&performance.now()-lastUpdate>7000)recover();
+},2000);
+
 canvas.addEventListener('mousedown',e=>{if(mode==='menu'||paused||touch)return;audioStart();if(document.pointerLockElement!==canvas){pointer();dragLook={x:e.clientX,y:e.clientY}}if(e.button===0)startTrigger();if(e.button===2)aim=true});
 window.addEventListener('mouseup',e=>{if(touch)return;if(e.button===0)endTrigger(true);if(e.button===2)aim=false;dragLook=null});
 window.addEventListener('mousemove',e=>{if(touch)return;if(document.pointerLockElement===canvas){if(performance.now()-lastPointerLock>180)aimDelta(e.movementX,e.movementY)}else if(dragLook){aimDelta(e.clientX-dragLook.x,e.clientY-dragLook.y);dragLook={x:e.clientX,y:e.clientY}}});
@@ -236,11 +320,26 @@ if(window.BABYLON){$('practice').disabled=$('join').disabled=$('create').disable
 
 document.body.classList.toggle('touch',touch)
 const wide=$('wide'),tip=$('tip'),root=document.documentElement
+let layoutFrame,layoutTimer;
+function fitViewport(){
+ if(document.hidden)return;
+ const viewport=window.visualViewport;
+ const width=Math.round(viewport?.width||innerWidth),height=Math.round(viewport?.height||innerHeight);
+ if(!width||!height)return;
+ document.body.style.position='relative';
+ for(const el of [root,document.body]){
+  el.style.width=width+'px';el.style.height=height+'px';
+ }
+ if(mode!=='menu')window.scrollTo(0,0);
+ field?.engine.resize(true);
+}
 function resizeGame(){
  const full=document.fullscreenElement||document.webkitFullscreenElement
  wide.textContent=full?'Exit full screen':'Full screen'
  wide.hidden=!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches)||(!touch&&mode!=='menu'&&!paused)
- requestAnimationFrame(()=>field?.engine.resize())
+ cancelAnimationFrame(layoutFrame);clearTimeout(layoutTimer);
+ layoutFrame=requestAnimationFrame(fitViewport);
+ layoutTimer=setTimeout(fitViewport,400)
 }
 wide.onclick=async()=>{
  try{
@@ -258,3 +357,14 @@ new MutationObserver(resizeGame).observe($('pausemenu'),{attributes:true,attribu
 resizeGame()
 $('minimap').onclick=()=>toggleScores(true)
 $('scoreboard').onclick=()=>toggleScores(false)
+
+window.addEventListener('orientationchange',resizeGame);
+window.visualViewport?.addEventListener('scroll',resizeGame);
+canvas.addEventListener('webglcontextrestored',resizeGame);
+try{
+ const saved=JSON.parse(sessionStorage.getItem(seatKey));
+ if(saved?.token&&(!query.get('room')||query.get('room').toUpperCase()===saved.room)&&window.BABYLON&&ensureField()){
+  seat=saved;roomCode=seat.room;$('room').value=seat.room;
+  if(document.hidden)away=true;else recover();
+ }
+}catch{}

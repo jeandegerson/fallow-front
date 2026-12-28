@@ -16,9 +16,9 @@ test('private rooms, shared state, brief inputs and disconnects',{timeout:8000},
    ws.on('message',receive);
   });
   await wait(m=>m.type==='hello');
-  return {ws,wait,join(create,classId){
+  return {ws,wait,join(create,classId,resumable=false){
    const reply=wait(m=>['joined','error'].includes(m.type));
-   ws.send(JSON.stringify({type:'join',room:'test',create,classId,team:0}));
+   ws.send(JSON.stringify({type:'join',resumable,room:'test',create,classId,team:0}));
    return reply;
   },input(input){ws.send(JSON.stringify({type:'input',input}))}};
  }
@@ -44,4 +44,26 @@ test('private rooms, shared state, brief inputs and disconnects',{timeout:8000},
  await a.wait(m=>m.players?.length===1);
  a.ws.close();await once(a.ws,'close');
  assert.equal((await (await client()).join(false)).type,'error');
+ const owner=await client(), seat=await owner.join(true,'sniper',true);
+ assert.ok(seat.token);
+ assert.ok(!JSON.stringify(seat.state).includes(seat.token));
+ owner.ws.send(JSON.stringify({type:'suspend'}));
+ await new Promise(resolve=>setTimeout(resolve,400));
+ const next=await client();
+ next.ws.send(JSON.stringify({type:'resume',token:seat.token}));
+ const resumed=await next.wait(m=>m.type==='joined');
+ assert.equal(resumed.id,seat.id);
+ assert.equal(resumed.state.players.length,1);
+ assert.ok(resumed.state.clock-seat.state.clock<.2);
+ assert.equal(resumed.state.players[0].classId,'sniper');
+ next.ws.terminate();await once(next.ws,'close');
+ const guest2=await client(),joined=await guest2.join(false,'assault');
+ assert.equal(joined.state.players.length,2);
+ const back=await client();
+ back.ws.send(JSON.stringify({type:'resume',token:seat.token}));
+ assert.equal((await back.wait(m=>m.type==='joined')).id,seat.id);
+ back.ws.send(JSON.stringify({type:'leave'}));
+ await guest2.wait(m=>m.players?.length===1);
+ back.ws.send(JSON.stringify({type:'resume',token:seat.token}));
+ await back.wait(m=>m.type==='error');
 });
