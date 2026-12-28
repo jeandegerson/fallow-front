@@ -1,10 +1,10 @@
 import {CLASSES,equipment,classId} from './classes.js?v=18';
-import {Field} from './world.js?v=21';
-import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=21';
-import {opponentInView} from './presentation.js?v=21';
-import {FieldSound} from './ambience.js?v=21';
+import {Field} from './world.js?v=25';
+import {Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=25';
+import {opponentInView} from './presentation.js?v=25';
+import {FieldSound} from './ambience.js?v=25';
 import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=17';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=21';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=25';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -260,7 +260,7 @@ if(local.events.length||now-lastSent>80){applyState(local.snapshot());lastSent=n
  field.pose(visual,dt+(ch?.pending||0),false);if(ch)ch.pending=0
  }else field.pose(visual,dt,q.id===selfId);if(!paused)ambience?.actor(visual,field.characters.get(q.id),p,yaw)}
  ambience?.weather(p,paused);if(frame%60===0)ambience?.prune(players);
- field.stepRags(dt);field.stepEffects(dt);field.stepThrowables(dt);$('coverstate').hidden=!(crouch&&(p.coverNearby||p.coverLeanActive||p.coverDepth>.08));$('coverstate').textContent=aim?'COVER · LEAN':'COVER · AIM';$('throwcharge').firstElementChild.style.width=(slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1)*100:0)+'%';const scoped=slot==='rifle'&&equipment(p).scope&&aim&&p.alive&&!paused;
+ field.stepRags(dt);field.stepEffects(dt);field.stepThrowables(dt);$('coverstate').hidden=!(p.coverNearby||p.coverLeanActive||(crouch&&p.coverDepth>.08));$('coverstate').textContent=aim?'COVER · LEAN':'COVER · AIM';$('throwcharge').firstElementChild.style.width=(slot==='grenade'&&fire&&throwHeldAt?clamp((now-throwHeldAt)/1150,0,1)*100:0)+'%';const scoped=slot==='rifle'&&equipment(p).scope&&aim&&p.alive&&!paused;
  $('scope').hidden=!scoped;const own=field.characters.get(selfId);if(own)own.root.setEnabled(!scoped);$('crosshair').style.opacity=p.alive&&!paused?(aim?'1':'.45'):'0';$('crosshair').style.transform='translate(-50%,-50%) scale('+ (clamp(gameSpread(p,aim)/.014,.43,2.5)+.37*Math.exp(-Math.max(0,now-lastCombat)/95))+')';
  }
  field.stepWeather?.(now/1000,viewPlayer);field.scene.render();frame++;

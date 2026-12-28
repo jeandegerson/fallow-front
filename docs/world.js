@@ -1,9 +1,9 @@
 import {faceGeometry,facePixels,shoulderSide} from './human-art.js?v=20';
 import {equipment} from './classes.js?v=18';
-import {avatarProfile} from './cover-pose.js?v=21';
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=21';
+import {avatarProfile} from './cover-pose.js?v=25';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=25';
 import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=17';
-import {blendPose,spring,twoBoneMid} from './presentation.js?v=21';
+import {blendPose,spring,twoBoneMid} from './presentation.js?v=25';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
 import {crouchGait} from './crouch-gait.js?v=14';
@@ -596,7 +596,7 @@ export class Field {
   // FF boots have a slightly different sole thickness (+.011m), and crouch is an additive pose.
   const L=.385,bodyPitch=body.pitch+.125*brace+leanZ-.14*recoil+.23*localHitZ*flinch+.20*brake+.11*loading.inspect+.16*tuck+.18*land;
   const halfCrouch=.32*brace+.16*Math.max(0,flinch)+.10*Math.max(0,recoil)+.23*Math.max(0,brake)+.30*tuck+.38*Math.max(0,land);
-  const pelvis=V(body.x+.09*localHitX*flinch+.027*leanX,body.y+.011+.034*(1-lowBlend*.45)*(1-cover*.65)-.77*(1-Math.cos(halfCrouch))-.018*flinch,(body.z||0)+.018*brace-.08*d-.058*recoil+.11*localHitZ*flinch+.052*brake);
+  const pelvis=V(body.x+.22*clamp(q.coverLean||0,-1,1)+.09*localHitX*flinch+.027*leanX,body.y+.011+.034*(1-lowBlend*.45)*(1-cover*.65)-.77*(1-Math.cos(halfCrouch))-.018*flinch,(body.z||0)+.018*brace-.08*d-.058*recoil+.11*localHitZ*flinch+.052*brake);
   const bodyQ=B.Quaternion.RotationYawPitchRoll(twist,bodyPitch,roll);
   const rotate=(v,q)=>{const m=B.Matrix.Identity();q.toRotationMatrix(m);return B.Vector3.TransformNormal(v,m)};
   const axisX=B.Axis.X,legQ=(t)=>B.Quaternion.RotationAxis(axisX,t);
@@ -640,7 +640,7 @@ export class Field {
   pelvis.y+=groundShift;j[2].y+=groundShift;for(let i=9;i<15;i++)j[i].y+=groundShift;
   // Articulated upper-body side bend; the lower body and boot targets stay put.
   const sideLean=clamp(q.coverLean||0,-1,1),upperQ=bodyQ.multiply(B.Quaternion.RotationAxis(B.Axis.Z,-.66*sideLean));
-  const spine=pelvis.add(V(0,.055*Math.abs(sideLean),0));
+  const spine=pelvis.add(V(.10*sideLean,.055*Math.abs(sideLean),0));
   j[1]=spine.add(rotate(V(0,.447,0),upperQ));
   j[0]=spine.add(rotate(V(.055*brace,.615-.044*brace+.009*breath,.005+.025*brace),upperQ));
   // Preserve the continuous FF uniforms and two-handed carried prop.
@@ -832,3 +832,4 @@ export class Field {
  menu(t){let a=.55+t*.014;let target=V(0,1,-1);this.camera.position.set(Math.sin(a)*38,10.5,Math.cos(a)*-41);this.camera.setTarget(target);this.camera.fov=.84}
  reset(){for(const obj of this.throwables.values())obj.mesh.dispose();this.throwables.clear();this.jumpEye=0;this.scopeZoom=0;for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];this.impactParticles.clear();this.impactMesh.setEnabled(false);this.lastVisualShot.clear();}
 }
+

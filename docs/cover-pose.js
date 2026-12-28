@@ -21,10 +21,34 @@ export function coverContact(p,walls){
  }
  return best;
 }
-// Sideways input is an avatar pose only while aiming and crouched against
+// A standing peek needs an exposed end, not just a nearby building.
+// Check the complete footprint, including adjoining boxes at house corners.
+function edgeNearby(p,walls,heading){
+ const fx=Math.sin(heading),fz=Math.cos(heading);
+ let contact=false,left=false,right=false;
+ for(const o of walls){
+  if(o.h<1.05)continue;
+  const x=p.x-o.x,z=p.z-o.z,hx=o.w/2,hz=o.d/2;
+  if(Math.abs(x)>hx+1.85||Math.abs(z)>hz+1.85)continue;
+  const dx=x-clamp(x,-hx,hx),dz=z-clamp(z,-hz,hz);
+  const dist=Math.hypot(dx,dz);
+  if(dist>.001&&dist<=(p.coverNearby?1.12:.95)&&dx*fx+dz*fz<-.15*dist)contact=true;
+  for(const sign of [-1,1]){
+   const a=x+sign*.68*fz,b=z-sign*.68*fx;
+   const u=fx>=0?1:-1,v=fz>=0?1:-1;
+   const ax=Math.max(.000001,Math.abs(fx)),az=Math.max(.000001,Math.abs(fz));
+   if(Math.max(0,(-hx-u*a)/ax,(-hz-v*b)/az)<=Math.min(1.25,(hx-u*a)/ax,(hz-v*b)/az)){
+    if(sign<0)left=true;else right=true;
+   }
+  }
+  if(left&&right)return false;
+ }
+ return contact;
+}
+// Sideways input is an avatar pose only while aiming against
 // actual scene geometry. Forward/back input always remains locomotion.
 export function coverLeanInput(p,walls,heading,x,z,dt){
- let near=false;
+ let near=!p.crouch&&!(p.y>.035)&&edgeNearby(p,walls,heading);
  if(p.crouch&&!(p.y>.035)){
   for(const o of walls){
    if(o.h<.72)continue;
@@ -39,7 +63,23 @@ export function coverLeanInput(p,walls,heading,x,z,dt){
  p.coverNearby=near;
  near=near&&p.aim&&(Math.abs(z)<.34||Math.abs(x)>Math.abs(z)*1.65)&&Math.hypot(p.vx||0,p.vz||0)<2.1;
  p.coverLeanActive=near;
- const target=near&&Math.abs(x)>.08?clamp(x,-1,1):0;
+ let target=near&&Math.abs(x)>.08?clamp(x*1.35,-1,1):0;
+ // Limit a diagonal lean before the head enters a solid wall.
+ if(target||p.coverLean){
+  const cx=Math.cos(p.yaw||0),cz=-Math.sin(p.yaw||0);
+  let lo=-1,hi=1;
+  for(const o of walls){
+   if(o.h<(p.crouch?.95:1.4))continue;
+   const a=p.x-o.x,b=p.z-o.z,hx=o.w/2+.09,hz=o.d/2+.09;
+   if(Math.abs(a)>hx+.75||Math.abs(b)>hz+.75)continue;
+   const dx=a-clamp(a,-hx,hx),dz=b-clamp(b,-hz,hz);
+   const dot=.75*(cx*dx+cz*dz);
+   if(dot>0)lo=Math.max(lo,-(dx*dx+dz*dz)/dot);
+   if(dot<0)hi=Math.min(hi,-(dx*dx+dz*dz)/dot);
+  }
+  target=clamp(target,lo,hi);
+  p.coverLean=clamp(p.coverLean||0,lo,hi);
+ }
  const prior=p.coverLean||0;
  p.coverLean=prior+(target-prior)*(1-Math.exp(-Math.max(0,dt)*15));
  if(!target&&Math.abs(p.coverLean)<.003)p.coverLean=0;
@@ -47,7 +87,7 @@ export function coverLeanInput(p,walls,heading,x,z,dt){
 }
 export function leanOffsets(p){
  const l=clamp(p.coverLean||0,-1,1),cos=Math.cos(p.yaw||0),sin=Math.sin(p.yaw||0);
- return {l,headX:.42*l*cos,headZ:-.42*l*sin,torsoX:.26*l*cos,torsoZ:-.26*l*sin,actionX:.35*l*cos,actionZ:-.35*l*sin};
+ return {l,headX:.75*l*cos,headZ:-.75*l*sin,torsoX:.48*l*cos,torsoZ:-.48*l*sin,actionX:.68*l*cos,actionZ:-.68*l*sin};
 }
 export function updateCoverPose(p,walls,dt){
  const c=coverContact(p,walls);
