@@ -1,0 +1,106 @@
+import {WALLS,HOUSES,WORLD,clamp,rayBox} from './sim.js';
+const B=globalThis.BABYLON;
+const V=(x,y,z)=>new B.Vector3(x,y,z), C=h=>B.Color3.FromHexString(h);
+let seed=213;function rng(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+const rand=(a,b)=>a+(b-a)*rng();
+export class Field {
+ constructor(canvas){
+  if(!B)throw Error('Babylon.js did not load. Check your connection and refresh.');
+  this.engine=new B.Engine(canvas,true,{preserveDrawingBuffer:true,stencil:true,disableWebGL2Support:false},true);
+  this.engine.setHardwareScalingLevel(Math.max(1,Math.min(2,devicePixelRatio/(matchMedia('(pointer:coarse)').matches?1:1.35))));
+  this.scene=new B.Scene(this.engine);this.scene.clearColor=new B.Color4(.43,.48,.48,1);this.scene.fogMode=B.Scene.FOGMODE_EXP2;this.scene.fogColor=C('#727d78');this.scene.fogDensity=.012;
+  this.scene.ambientColor=C('#b8baa0');this.scene.skipPointerMovePicking=true;
+  this.camera=new B.FreeCamera('camera',V(30,12,-42),this.scene);this.camera.minZ=.15;this.camera.maxZ=220;this.camera.fov=.83;this.camera.inputs.clear();this.camera.setTarget(V(0,1,0));
+  let hemi=new B.HemisphericLight('cloud light',V(-.3,1,.1),this.scene);hemi.intensity=.85;hemi.diffuse=C('#cdd2c7');hemi.groundColor=C('#676453');
+  let sun=new B.DirectionalLight('late autumn light',V(.5,-.9,.65),this.scene);sun.position=V(-35,65,-36);sun.intensity=1.20;sun.diffuse=C('#f4e0b6');
+  this.shadow=new B.ShadowGenerator(matchMedia('(pointer:coarse)').matches?512:1024,sun);this.shadow.useBlurExponentialShadowMap=true;this.shadow.blurKernel=12;this.shadow.bias=.002;this.shadow.normalBias=.04;sun.shadowMinZ=1;sun.shadowMaxZ=150;sun.autoCalcShadowZBounds=false;
+  this.m={};this.characters=new Map;this.ragdolls=[];this.effects=[];this.ready=false;this.makeMaterials();this.build();this.ready=true;window.addEventListener('resize',()=>this.engine.resize());}
+ mat(name,color,tex=null){let m=new B.StandardMaterial(name,this.scene);m.diffuseColor=C(color);m.specularColor=C('#151910');m.ambientColor=C('#a6a791');if(tex)m.diffuseTexture=tex;this.m[name]=m;return m}
+ texture(name,base,kind){let t=new B.DynamicTexture(name,{width:128,height:128},this.scene,false,B.Texture.NEAREST_SAMPLINGMODE);let c=t.getContext();c.fillStyle=base;c.fillRect(0,0,128,128);
+  for(let i=0;i<2200;i++){let dark=rng()<.54;c.fillStyle=dark?'rgba(19,23,13,'+rand(.035,.19)+')':'rgba(228,221,188,'+rand(.02,.18)+')';let s=rng()<.08?rand(3,9):rand(1,3);c.fillRect(rand(0,128),rand(0,128),s,s)}
+  if(kind==='stone'){for(let y=0;y<128;y+=16){let offset=(y/16)%2?12:0;c.fillStyle='#3e423a66';c.fillRect(0,y,128,2);for(let x=-offset;x<128;x+=26){c.fillRect(x,y,2,16);c.fillStyle='#ccd0bd28';c.fillRect(x+2,y+2,22,1);c.fillStyle='#3e423a66'}}}
+  if(kind==='plank'){for(let x=0;x<128;x+=16){c.fillStyle='#211b1455';c.fillRect(x,0,2,128);for(let i=0;i<12;i++)c.fillRect(x+rand(2,14),rand(0,128),1,rand(2,20));}}
+  if(kind==='roof'){for(let y=0;y<128;y+=15){c.fillStyle='#20231f80';c.fillRect(0,y,128,3);for(let x=0;x<128;x+=22)c.fillRect(x+((y/15)%2?11:0),y,2,15)}}
+  t.update();return t}
+ makeMaterials(){const m=(n,c,tex,kind)=>this.mat(n,c,tex?this.texture(n,tex,kind):null);m('grass','#a7a58a','#676d4b');m('earth','#bcb098','#78755c');m('road','#b2a68f','#807866');m('stone','#b9b8a4','#888b7e','stone');m('wall','#b7b49c','#827e6a','stone');m('roof','#77796e','#68675a','roof');m('wood','#a39073','#77705c','plank');m('darkwood','#535345','#534b3c','plank');m('crate','#c2b096','#8c7854','plank');m('sandbag','#a6a18a','#a09476');m('trunk','#655b43');m('leaf0','#424e36');m('leaf1','#596044');m('leaf2','#746d43');m('leaf3','#626a50');m('rubble','#888a7f');m('window','#292f28');m('metal','#414643');m('blue','#697a68');m('red','#766658');m('blueLeg','#545b46');m('redLeg','#5b554a');m('skin','#b29b7e');m('helm0','#58634b');m('helm1','#777568');m('strap','#413c2d');m('boot','#34332b');m('rifle','#66543b');m('straw','#a49b62');m('cloud','#9caaa4');}
+ box(name,x,y,z,w,h,d,mat,shadow=true){let a=B.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},this.scene);a.position.set(x,y,z);a.material=this.m[mat];a.receiveShadows=true;a.isPickable=false;if(shadow)this.shadow.addShadowCaster(a);return a}
+ ball(name,x,y,z,sx,sy,sz,mat,shadow=true){let a=B.MeshBuilder.CreateSphere(name,{segments:5,diameter:1},this.scene);a.convertToFlatShadedMesh();a.scaling.set(sx,sy,sz);a.position.set(x,y,z);a.material=this.m[mat];a.isPickable=false;a.receiveShadows=true;if(shadow)this.shadow.addShadowCaster(a);return a}
+ ground(name,x,z,w,d,mat,y=.012){let a=B.MeshBuilder.CreateGround(name,{width:w,height:d,subdivisions:1},this.scene);a.position.set(x,y,z);a.material=this.m[mat];a.isPickable=false;a.receiveShadows=true;return a}
+ build(){
+  this.m.grass.diffuseTexture.uScale=58;this.m.grass.diffuseTexture.vScale=58;this.m.earth.diffuseTexture.uScale=5;this.m.earth.diffuseTexture.vScale=5;this.m.road.diffuseTexture.uScale=5;this.m.road.diffuseTexture.vScale=25;
+  this.ground('fields',0,0,180,162,'grass',0);this.ground('main road',0,0,9,114,'road',.018);
+  let road=this.ground('cross lane',0,0,105,6.7,'road',.025);road.material=this.m.road;
+  this.ground('crossroads',0,0,15,15,'earth',.032);
+  for(let [x,z,w,d] of HOUSES){this.ground('yard',x,z,w+4,d+4,'earth',.021)}
+  for(let [i,o] of WALLS.entries()){
+   if(o.type==='sandbag'){let along=o.w>o.d,n=Math.ceil(Math.max(o.w,o.d)/.74);for(let row=0;row<3;row++)for(let j=0;j<n;j++){let p=(j-(n-1)/2)*.72+(row%2?.13:0);let a=this.ball('sandbags',o.x+(along?p:0),.15+row*.25,o.z+(along?0:p),along?.85:.55,.35,along?.60:.85,'sandbag');a.rotation.y=rand(-.1,.1)}}else{
+   let a=this.box('cover',o.x,o.h/2,o.z,o.w,o.h,o.d,o.type);if(o.type==='crate'){for(let s of [-1,1]){this.box('reinforcement',o.x+s*.46,.59,o.z,.12,1.17,o.d+.03,'darkwood');this.box('reinforcement',o.x,.59,o.z+s*.49,o.w+.03,1.17,.12,'darkwood')}}
+   if(o.type==='stone'||o.type==='wall'){this.box('coping',o.x,o.h+.055,o.z,o.w+.08,.13,o.d+.08,'rubble',false);if(o.w>3&&o.h>3){for(let k=-1;k<=1;k+=2)this.box('dark window',o.x+k*o.w*.24,2.23,o.z-o.d*.5-.008,.66,.88,.025,'window',false)}}}
+  }
+  for(let [x,z,w,d,ruin] of HOUSES){if(!ruin){let a=this.roof(x,z,w+1,d+1,3.62,1.9);this.box('chimney',x+w*.31,4.85,z-d*.16,.72,2,.8,'stone');let trim=this.box('door lintel',x,2.43,z-d/2,w*.25,.22,.65,'darkwood');}
+   else {for(let i=0;i<12;i++){let rx=x+rand(-w*.6,w*.6),rz=z+rand(-d*.7,d*.7);let a=this.box('fallen masonry',rx,rand(.08,.2),rz,rand(.25,.8),rand(.18,.42),rand(.25,.6),'rubble',false);a.rotation.set(rand(-.2,.2),rand(0,3),rand(-.25,.25));}}
+  }
+  // Distant ridgelines and sparse orchard silhouettes. Low-poly geometry, earth tones.
+  for(let i=0;i<19;i++){let ang=i/19*Math.PI*2;let a=this.ball('far ridge',Math.sin(ang)*91,-1.7,Math.cos(ang)*87,rand(20,39),rand(10,23),rand(22,42),'leaf3',false);a.rotation.y=ang}
+  for(let i=0;i<78;i++){let x=rand(-78,78),z=rand(-73,73);if(Math.abs(x)<8||Math.abs(z)<5||HOUSES.some(h=>Math.abs(x-h[0])<h[2]/2+3&&Math.abs(z-h[1])<h[3]/2+3)||WALLS.some(o=>Math.abs(x-o.x)<o.w/2+2&&Math.abs(z-o.z)<o.d/2+2))continue;this.tree(x,z,rand(.72,1.2));}
+  // Field-edge posts, broken fences and stacked hay.
+  for(let j=0;j<2;j++){let z=j?36:-36;for(let x=-56;x<-42;x+=3){this.box('stake',x,.63,z,.15,1.25,.15,'darkwood');this.box('rail',x+1.4,.75,z,2.8,.12,.13,'wood',false)}for(let x=42;x<56;x+=3){this.box('stake',x,.63,-z,.15,1.25,.15,'darkwood');this.box('rail',x+1.4,.75,-z,2.8,.12,.13,'wood',false)}}
+  for(let i=0;i<52;i++){let x=rand(-55,55),z=rand(-49,49);if(Math.abs(x)<5||Math.abs(z)<4||WALLS.some(o=>Math.abs(x-o.x)<o.w/2+1&&Math.abs(z-o.z)<o.d/2+1))continue;let a=this.ball('field tuft',x,.10,z,rand(.2,.55),rand(.12,.36),rand(.17,.5),'leaf'+Math.floor(rand(0,4)),false);a.rotation.y=rand(0,6)}
+  // Roadside telegraph poles (non-interactive scenery).
+  let prev=null;for(let z=-42;z<=42;z+=21){let x=6.6;this.box('pole',x,2.35,z,.19,4.7,.19,'darkwood');this.box('crossarm',x,4.25,z,1.45,.15,.18,'wood');if(prev!==null){for(let off of [-.55,.55]){let l=B.MeshBuilder.CreateLines('wire',{points:[V(x+off,4.25,prev),V(x+off,3.85,(z+prev)/2),V(x+off,4.25,z)]},this.scene);l.color=C('#464b42');l.isPickable=false}}prev=z}
+  for(let i=0;i<13;i++){let x=rand(-57,57),z=rand(-51,51);if(Math.abs(x)<6||Math.abs(z)<5||WALLS.some(o=>Math.abs(x-o.x)<o.w/2+3&&Math.abs(z-o.z)<o.d/2+3))continue;let a=this.ground('mud scarring',x,z,rand(1,4),rand(1,3),'earth',.014);a.rotation.y=rand(0,3)}
+  // Batch static scenery by material and caster flag for mobile-friendly draw counts.
+  const groups=new Map(),renderList=this.shadow.getShadowMap().renderList||[];
+  for(const mesh of [...this.scene.meshes]){if(!mesh.material||!(mesh instanceof B.Mesh)||mesh.name==='fields'||mesh.name==='main road'||mesh.name==='cross lane'||mesh.name.includes('yard')||mesh.name==='crossroads'||mesh.name==='mud scarring')continue;
+   const cast=renderList.includes(mesh),key=mesh.material.name+':'+cast;if(!groups.has(key))groups.set(key,{meshes:[],cast});groups.get(key).meshes.push(mesh)}
+  for(const {meshes,cast} of groups.values()){if(meshes.length<2)continue;for(let m of meshes)if(cast)this.shadow.removeShadowCaster(m);
+   let mat=meshes[0].material,merged=B.Mesh.MergeMeshes(meshes,true,true,undefined,false,false);if(merged){merged.material=mat;merged.isPickable=false;merged.receiveShadows=true;if(cast)this.shadow.addShadowCaster(merged)}}
+  this.scene.meshes.forEach(x=>{if(x.material)x.freezeWorldMatrix()});
+ }
+ roof(x,z,w,d,y,h){let p=[-w/2,y,-d/2,w/2,y,-d/2,0,y+h,-d/2,-w/2,y,d/2,w/2,y,d/2,0,y+h,d/2],ind=[0,2,1,3,4,5,0,3,5,0,5,2,1,2,5,1,5,4,0,1,4,0,4,3];let mesh=new B.Mesh('pitched roof',this.scene);let v=new B.VertexData();v.positions=p;v.indices=ind;let normals=[];B.VertexData.ComputeNormals(p,ind,normals);v.normals=normals;v.uvs=[0,0,1,0,.5,1,0,1,1,1,.5,0];v.applyToMesh(mesh);mesh.position.x=x;mesh.position.z=z;mesh.material=this.m.roof;mesh.receiveShadows=true;mesh.isPickable=false;this.shadow.addShadowCaster(mesh);return mesh;}
+ tree(x,z,s){let h=rand(3.8,6.4)*s;let a=B.MeshBuilder.CreateCylinder('tree trunk',{height:h,diameterTop:.12*s,diameterBottom:.44*s,tessellation:5},this.scene);a.position.set(x,h/2,z);a.material=this.m.trunk;a.isPickable=false;a.receiveShadows=true;this.shadow.addShadowCaster(a);for(let j=0;j<3;j++){let c=this.ball('canopy',x+rand(-.85,.85)*s,h*.88+j*.62*s,z+rand(-.85,.85)*s,rand(1.9,3.4)*s,rand(1.8,3.1)*s,rand(1.9,3.3)*s,'leaf'+Math.floor(rand(0,4)));c.rotation.y=rand(0,4)}}
+ soldier(id,team){let root=new B.TransformNode('soldier '+id,this.scene);const parts={};const color=team?'red':'blue',leg=team?'redLeg':'blueLeg',helm='helm'+team;
+  const part=(n,w,h,d,x,y,z,m)=>{let a=this.box('soldier '+n,0,0,0,w,h,d,m);a.parent=root;a.position.set(x,y,z);parts[n]=a;return a};
+  part('torso',.46,.58,.31,0,1.17,0,color);part('pelvis',.40,.25,.28,0,.82,0,leg);
+  part('head',.25,.28,.25,0,1.61,.02,'skin');let helmet=this.ball('soldier helmet',0,0,0,.37,.23,.35,helm);helmet.parent=root;helmet.position.set(0,1.77,.015);parts.helmet=helmet;
+  part('brim',.37,.063,.38,0,1.69,.025,helm);part('pack',.35,.4,.15,0,1.28,-.22,'strap');part('belt',.48,.08,.35,0,.94,.01,'strap');part('pouchL',.12,.17,.12,-.17,.91,.19,'darkwood');part('pouchR',.12,.17,.12,.17,.91,.19,'darkwood');
+  for(let side of [-1,1]){let s=side===-1?'L':'R';part('thigh'+s,.19,.38,.19,side*.12,.62,0,leg);part('shin'+s,.16,.37,.17,side*.12,.26,.015,leg);part('boot'+s,.19,.13,.29,side*.12,.075,.05,'boot');part('arm'+s,.16,.31,.17,side*.31,1.29,.10,color);part('fore'+s,.14,.31,.14,side*.27,1.23,.35,color);part('hand'+s,.13,.13,.13,side*.22,1.24,.53,'skin')}
+  part('rifle',.10,.12,.64,.21,1.25,.42,'rifle');part('barrel',.052,.052,.47,.21,1.28,.84,'metal');part('stock',.11,.17,.27,.21,1.22,.16,'rifle');
+  let obj={root,parts,team,x:0,z:0,yaw:0,phase:0,dead:false};this.characters.set(id,obj);return obj}
+ pose(q,dt,local=false){let ch=this.characters.get(q.id)||this.soldier(q.id,q.team);let {root,parts:p}=ch;
+  if(ch.dead&&q.alive)ch.dead=false;root.setEnabled(q.alive);if(!q.alive)return;
+  if(local||!ch.init){ch.x=q.x;ch.z=q.z;ch.yaw=q.yaw;ch.init=true}else{let f=1-Math.exp(-dt*16);ch.x+=(q.x-ch.x)*f;ch.z+=(q.z-ch.z)*f;ch.yaw+=Math.atan2(Math.sin(q.yaw-ch.yaw),Math.cos(q.yaw-ch.yaw))*f}
+  let crouch=q.crouch?-.48:0,walk=q.moving?(q.sprint?1.3:.72):0;ch.phase+=dt*(q.sprint?13:9)*(q.moving?1:.18);let s=Math.sin(ch.phase)*walk;root.position.set(ch.x,0,ch.z);root.rotation.y=ch.yaw;
+  for(let name of ['torso','pelvis','head','helmet','brim','pack','belt','pouchL','pouchR','armL','armR','foreL','foreR','handL','handR','rifle','barrel','stock']){let m=p[name];if(m.metadata==null)m.metadata={base:m.position.y};m.position.y=m.metadata.base+crouch+Math.abs(s)*.035;}
+  for(let [side,v] of [['L',s],['R',-s]]){let t=p['thigh'+side],l=p['shin'+side],b=p['boot'+side];t.rotation.x=v+(q.crouch?-.8:0);l.rotation.x=-v*.65+(q.crouch?.8:0);t.position.z=Math.sin(v)*.14+(q.crouch?.12:0);t.position.y=q.crouch?.36:.62;l.position.z=-Math.sin(v)*.13;b.position.z=-Math.sin(v)*.2+.05;b.position.y=.075+Math.max(0,Math.sin(v))*.10;}
+  let tilt=-(q.pitch||0);for(let n of ['rifle','barrel','stock','foreL','foreR'])p[n].rotation.x=tilt;
+  p.torso.rotation.x=q.sprint?.12:0;
+ }
+ remove(id){let ch=this.characters.get(id);if(ch){ch.root.dispose(false,false);this.characters.delete(id)}}
+ // Articulated Verlet ragdolls: points retain momentum, and iterative distance constraints
+ // keep the body and limb lengths intact. Ground and nearby wall collisions run each step.
+ ragdoll(e,team){let joints=[[0,1.73,0],[0,1.35,0],[0,.90,0],[-.32,1.34,0],[-.47,1.06,.10],[-.47,.87,.18],[.32,1.34,0],[.47,1.06,.10],[.47,.87,.18],[-.14,.83,0],[-.15,.44,0],[-.15,.09,.07],[.14,.83,0],[.15,.44,0],[.15,.09,.07]].map(([x,y,z],i)=>{let p=V(e.x+x*Math.cos(e.yaw)+z*Math.sin(e.yaw),y,e.z-x*Math.sin(e.yaw)+z*Math.cos(e.yaw));return{p,old:p.subtract(V(e.dx*(.058+i*.001),.022,e.dz*(.058+i*.001)))}});
+  let bones=[[0,1,'skin',.26],[1,2,team?'red':'blue',.4],[1,3,team?'red':'blue',.15],[3,4,team?'red':'blue',.16],[4,5,'skin',.13],[1,6,team?'red':'blue',.15],[6,7,team?'red':'blue',.16],[7,8,'skin',.13],[2,9,team?'redLeg':'blueLeg',.19],[9,10,team?'redLeg':'blueLeg',.19],[10,11,'boot',.17],[2,12,team?'redLeg':'blueLeg',.19],[12,13,team?'redLeg':'blueLeg',.19],[13,14,'boot',.17],[3,6,'strap',.08],[9,12,'strap',.12]];
+  let links=bones.map(([a,b,m,w])=>({a,b,length:B.Vector3.Distance(joints[a].p,joints[b].p),mesh:this.box('ragdoll',0,0,0,w,1,w,m,false)}));
+  let helmet=this.ball('ragdoll helmet',0,0,0,.35,.25,.35,'helm'+team,false);
+  this.ragdolls.push({joints,links,helmet,age:0});while(this.ragdolls.length>12)this.disposeRag(this.ragdolls.shift());}
+ disposeRag(r){for(let l of r.links)l.mesh.dispose();r.helmet.dispose()}
+ stepRags(dt){for(let r of this.ragdolls){r.age+=dt;if(r.age>15)continue;let steps=Math.max(1,Math.ceil(dt/.017)),step=dt/steps;for(let t=0;t<steps;t++){for(let j of r.joints){let vel=j.p.subtract(j.old).scale(.985);j.old.copyFrom(j.p);j.p.addInPlace(vel);j.p.y-=9.8*step*step;}
+   for(let k=0;k<5;k++){for(let l of r.links){let a=r.joints[l.a].p,b=r.joints[l.b].p,d=b.subtract(a),len=d.length();if(len>.0001){d.scaleInPlace((len-l.length)/len*.5);a.addInPlace(d);b.subtractInPlace(d)}}for(let j of r.joints){j.p.y=Math.max(.10,j.p.y);for(let o of WALLS){if(j.p.y>o.h+.12)continue;let dx=o.w/2+.09-Math.abs(j.p.x-o.x),dz=o.d/2+.09-Math.abs(j.p.z-o.z);if(dx>0&&dz>0){if(dx<dz)j.p.x+=dx*Math.sign(j.p.x-o.x||1);else j.p.z+=dz*Math.sign(j.p.z-o.z||1)}}}}
+  }
+  for(let l of r.links){let a=r.joints[l.a].p,b=r.joints[l.b].p;let d=b.subtract(a);l.mesh.position.copyFrom(a.add(b).scale(.5));l.mesh.scaling.y=d.length();let u=d.normalize(),dot=u.y;if(dot<-.9999)l.mesh.rotationQuaternion=new B.Quaternion(1,0,0,0);else{let axis=B.Vector3.Cross(V(0,1,0),u);l.mesh.rotationQuaternion=new B.Quaternion(axis.x,axis.y,axis.z,1+dot).normalize()};if(!l.mesh.rotationQuaternion)l.mesh.rotationQuaternion=B.Quaternion.Identity();}
+  r.helmet.position.copyFrom(r.joints[0].p);r.helmet.position.y+=.05;}
+  this.ragdolls=this.ragdolls.filter(r=>{if(r.age<15)return true;this.disposeRag(r);return false})}
+ tracer(e){let a=V(...e.from),b=V(...e.to);let d=b.subtract(a).normalize();let line=B.MeshBuilder.CreateLines('tracer',{points:[a.add(d.scale(.6)),b]},this.scene);line.color=C('#e8ca77');line.alpha=.7;line.isPickable=false;this.effects.push({mesh:line,life:.067});let spark=this.ball('impact',b.x,b.y,b.z,.13,.13,.13,'straw',false);this.effects.push({mesh:spark,life:.12});}
+ stepEffects(dt){this.effects=this.effects.filter(e=>{e.life-=dt;if(e.life>0)return true;e.mesh.dispose();return false})}
+ view(p,yaw,pitch,aim,dt){let height=p.crouch?1.15:1.72,dist=aim?2.65:4.35,side=aim?.62:.82;
+ let pivot=V(p.x,height,p.z),dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)),right=V(Math.cos(yaw),0,-Math.sin(yaw));
+ let target=pivot.subtract(dir.scale(dist)).add(right.scale(side)).add(V(0,aim?.06:.24,0));
+ target.y=Math.max(.32,target.y);let v=target.subtract(pivot),length=v.length(),n=v.normalize(),max=length;for(let w of WALLS)max=Math.min(max,rayBox(pivot.x,pivot.y,pivot.z,n.x,n.y,n.z,w));target=pivot.add(n.scale(Math.max(.28,max-.18)));
+ this.camera.position.copyFrom(target);this.camera.setTarget(target.add(dir.scale(30)));this.camera.fov+=( (aim?.60:.83)-this.camera.fov)*Math.min(1,dt*12);return {pivot,dir,camera:target}}
+ aim(p,yaw,pitch){let dir=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));let c=this.camera.position;let t=42;
+ for(let w of WALLS){let d=rayBox(c.x,c.y,c.z,dir.x,dir.y,dir.z,w);if(d>0.05)t=Math.min(t,d)}
+ if(dir.y<-.001)t=Math.min(t,-c.y/dir.y);let target=c.add(dir.scale(Math.max(1,t))),origin=V(p.x,p.crouch?1.03:1.53,p.z),v=target.subtract(origin);return {yaw:Math.atan2(v.x,v.z),pitch:Math.atan2(v.y,Math.hypot(v.x,v.z))}}
+ menu(t){let a=.55+t*.014;let target=V(0,1,-1);this.camera.position.set(Math.sin(a)*38,10.5,Math.cos(a)*-41);this.camera.setTarget(target);this.camera.fov=.84}
+ reset(){for(let id of [...this.characters.keys()])this.remove(id);for(let r of this.ragdolls)this.disposeRag(r);this.ragdolls=[];for(let e of this.effects)e.mesh.dispose();this.effects=[];}
+}

@@ -1,0 +1,47 @@
+import http from 'node:http';
+import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {resolve,extname} from 'node:path';
+import {WebSocketServer,WebSocket} from 'ws';
+import {Match} from './docs/sim.js';
+const rooms=new Map(),clients=new Map(),root=resolve('docs'),MAX_ROOMS=16,MAX_PLAYERS=12;
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'};
+const server=http.createServer(async(req,res)=>{
+ let path;try{path=new URL(req.url,'http://localhost').pathname}catch{res.writeHead(400).end();return}
+ if(path==='/health'){res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true,rooms:rooms.size,players:clients.size}));return}
+ const name=path==='/'?'index.html':path.slice(1);
+ if(!/^[a-zA-Z0-9_.-]+$/.test(name)){res.writeHead(404).end();return}
+ try{let b=await readFile(resolve(root,name));res.writeHead(200,{'Content-Type':types[extname(name)]||'application/octet-stream','X-Content-Type-Options':'nosniff'}).end(b)}catch{res.writeHead(404).end('Not found')}
+});
+const wss=new WebSocketServer({server,path:'/play',maxPayload:2048,perMessageDeflate:false});
+const send=(ws,d)=>{if(ws.readyState===WebSocket.OPEN&&ws.bufferedAmount<65536)ws.send(JSON.stringify(d))};
+function leave(ws){let c=clients.get(ws);if(!c)return;if(c.room){c.room.remove(c.id);if(!c.room.players.size)rooms.delete(c.room.code);c.room=null}}
+wss.on('connection',ws=>{
+ if(clients.size>=MAX_ROOMS*MAX_PLAYERS){ws.close(1013);return}
+ const c={id:randomUUID(),room:null,last:Date.now(),count:0,window:Date.now(),alive:true};clients.set(ws,c);
+ send(ws,{type:'hello',id:c.id});ws.on('pong',()=>c.alive=true);
+ ws.on('message',raw=>{
+ let now=Date.now();if(now-c.window>1000){c.count=0;c.window=now}if(++c.count>80){ws.close(1008,'Rate limit');return}
+ let m;try{m=JSON.parse(raw.toString())}catch{return}if(!m||typeof m!=='object')return;
+ if(m.type==='join'){
+  if(c.room)return;
+  let code=String(m.room||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);
+  if(!/^[A-Z0-9]{4,8}$/.test(code)){send(ws,{type:'error',message:'Room codes need 4–8 letters or numbers.'});return}
+  let room=rooms.get(code);if(!room){if(rooms.size>=MAX_ROOMS){send(ws,{type:'error',message:'Server is full.'});return}room=new Match(code);rooms.set(code,room)}
+  if(room.players.size>=MAX_PLAYERS){send(ws,{type:'error',message:'This room is full.'});return}
+  let name=String(m.name||'Rifleman').replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,20)||'Rifleman';
+  let p=room.add(c.id,name);c.room=room;c.last=now;
+  send(ws,{type:'joined',id:c.id,room:code,team:p.team,state:room.snapshot(false)});
+ }else if(m.type==='input'&&c.room){c.room.input(c.id,m.input);c.last=now}else if(m.type==='leave'){leave(ws)}
+ });
+ ws.on('close',()=>{leave(ws);clients.delete(ws)});ws.on('error',()=>{});
+});
+let ticks=0,last=performance.now();let loop=setInterval(()=>{
+ let now=performance.now(),dt=Math.min(.065,(now-last)/1000);last=now;
+ for(let c of clients.values())if(c.room&&Date.now()-c.last>500){let p=c.room.players.get(c.id);if(p)p.input={yaw:p.yaw,pitch:p.pitch}}
+ for(let room of rooms.values()){room.tick(dt);if(ticks%2===0){let snap=room.snapshot();for(let [ws,c] of clients)if(c.room===room)send(ws,snap)}}ticks++;
+},33);
+let heartbeat=setInterval(()=>{for(let[ws,c]of clients){if(!c.alive){ws.terminate();continue}c.alive=false;ws.ping()}},30000);
+server.listen(Number(process.env.PORT||8080),'0.0.0.0',()=>console.log('Fallow Front listening'));
+function shutdown(){clearInterval(loop);clearInterval(heartbeat);wss.close();server.close();for(let ws of clients.keys())ws.close(1001,'Restarting')}
+process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown);

@@ -1,0 +1,79 @@
+// Shared deterministic game rules: browser practice and authoritative multiplayer server.
+export const WORLD={x:62,z:56};
+export const WALLS=[];
+const add=(x,z,w,d,h=3,type='stone')=>WALLS.push({x,z,w,d,h,type});
+function house(x,z,w,d,broken=false){
+ const t=.55,h=broken?2.2:3.5;
+ add(x-w/2,z,t,d,h,'stone');add(x+w/2,z,t,d,h,'stone');
+ add(x,z+d/2,w,t,h,'stone');
+ add(x-w*.31,z-d/2,w*.38,t,broken?1.35:h,'stone');
+ add(x+w*.31,z-d/2,w*.38,t,h,'stone');
+}
+house(-13,-15,10,8);house(14,-16,10,9,true);house(-19,14,12,10,true);
+house(19,17,10,11);house(-35,-4,9,7,true);house(35,2,11,8);
+house(-35,35,12,8);house(34,-35,12,8,true);
+for(const [x,z,w,d,h] of [[-5,-30,7,.65,1.45],[7,31,8,.65,1.3],[-8,5,.65,6,1.2],[8,-4,.65,7,1.3],[-25,-27,7,.7,1.5],[24,28,7,.7,1.5],[-44,17,.7,10,1.5],[44,-17,.7,10,1.5],[-28,0,6,.7,1.15],[27,0,6,.7,1.15]])add(x,z,w,d,h,'wall');
+for(const [x,z,w,d] of [[0,0,3.7,1.6],[-7,20,3.5,1.2],[7,-21,3.5,1.2],[-24,-10,3.5,1.2],[24,10,3.5,1.2],[-5,-41,3,1],[5,41,3,1]])add(x,z,w,d,.86,'sandbag');
+for(const [x,z] of [[-3,-11],[4,12],[-25,23],[27,-27],[-43,-23],[43,23],[-16,36],[16,-36]]) add(x,z,1.25,1.3,1.2,'crate');
+export const HOUSES=[[-13,-15,10,8,false],[14,-16,10,9,true],[-19,14,12,10,true],[19,17,10,11,false],[-35,-4,9,7,true],[35,2,11,8,false],[-35,35,12,8,false],[34,-35,12,8,true]];
+export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+export const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+export const mag=(x,z)=>Math.hypot(x,z);
+const SPAWNS=[[[0,-47],[-9,-44],[9,-44],[-16,-48],[17,-48]],[[0,47],[9,44],[-9,44],[16,48],[-17,48]]];
+export function spawn(team,index=0){let [x,z]=SPAWNS[team][index%5];return{x,z,yaw:team===0?0:Math.PI}}
+export function blocked(x,z,r=.36){return Math.abs(x)>WORLD.x-r||Math.abs(z)>WORLD.z-r||WALLS.some(o=>x>o.x-o.w/2-r&&x<o.x+o.w/2+r&&z>o.z-o.d/2-r&&z<o.z+o.d/2+r)}
+export function move(p,dt){let i=p.input;if(!p.alive||!i)return;
+ let x=clamp(i.mx||0,-1,1),z=clamp(i.mz||0,-1,1),m=Math.max(1,mag(x,z));
+ p.yaw=Number.isFinite(i.yaw)?i.yaw:p.yaw;p.pitch=clamp(i.pitch||0,-.9,.9);
+ p.crouch=!!i.crouch;p.aim=!!i.aim;p.sprint=!!i.sprint&&z>0&&!p.aim&&!p.crouch;
+ let speed=p.crouch?2.05:p.aim?2.8:p.sprint?6.4:4.1;
+ let heading=Number.isFinite(i.heading)?i.heading:p.yaw;let dx=(Math.cos(heading)*x+Math.sin(heading)*z)*speed*dt/m,dz=(-Math.sin(heading)*x+Math.cos(heading)*z)*speed*dt/m;
+ if(!blocked(p.x+dx,p.z))p.x+=dx;if(!blocked(p.x,p.z+dz))p.z+=dz;
+ p.moving=mag(x,z)>.08;}
+export function rayBox(ox,oy,oz,dx,dy,dz,o){
+ let t0=0,t1=120;
+ for(const [p,d,a,b] of [[ox,dx,o.x-o.w/2,o.x+o.w/2],[oy,dy,0,o.h],[oz,dz,o.z-o.d/2,o.z+o.d/2]]){
+ if(Math.abs(d)<1e-7){if(p<a||p>b)return Infinity;continue}
+ let u=(a-p)/d,v=(b-p)/d;if(u>v)[u,v]=[v,u];t0=Math.max(t0,u);t1=Math.min(t1,v);if(t1<t0)return Infinity}
+ return t0
+}
+function sphereHit(ox,oy,oz,dx,dy,dz,x,y,z,r){
+ let ax=x-ox,ay=y-oy,az=z-oz,t=ax*dx+ay*dy+az*dz;if(t<0)return Infinity;let d=ax*ax+ay*ay+az*az-t*t;return d>r*r?Infinity:Math.max(0,t-Math.sqrt(Math.max(0,r*r-d)))}
+export function cast(p,players,yaw=p.yaw,pitch=p.pitch){
+ let ox=p.x,oy=p.crouch?1.03:1.53,oz=p.z,dx=Math.sin(yaw)*Math.cos(pitch),dy=Math.sin(pitch),dz=Math.cos(yaw)*Math.cos(pitch);
+ let distance=100,hit=null,head=false;
+ for(let w of WALLS)distance=Math.min(distance,rayBox(ox,oy,oz,dx,dy,dz,w));
+ if(dy<-.0001)distance=Math.min(distance,-oy/dy);
+ for(let q of players){if(q.id===p.id||q.team===p.team||!q.alive)continue;
+ let cy=q.crouch?1.12:1.72,hd=sphereHit(ox,oy,oz,dx,dy,dz,q.x,cy,q.z,.25),bh=sphereHit(ox,oy,oz,dx,dy,dz,q.x,cy-.57,q.z,.48),lh=sphereHit(ox,oy,oz,dx,dy,dz,q.x,cy-1.12,q.z,.34);
+ let t=Math.min(hd,bh,lh);if(t<distance){distance=t;hit=q;head=t===hd}}
+ return {hit,head,x:ox+dx*distance,y:oy+dy*distance,z:oz+dz*distance,ox,oy,oz,dx,dz}}
+export function player(id,name,team,index=0,bot=false){return{id,name,team,...spawn(team,index),pitch:0,hp:100,alive:true,ammo:8,reserve:48,kills:0,deaths:0,bot,input:{},nextFire:0,reloadUntil:0,respawnAt:0,invuln:0,moving:false}}
+export class Match {
+ constructor(code){this.code=code;this.players=new Map;this.events=[];this.clock=0;this.score=[0,0];this.round=480;this.over=false;}
+ add(id,name,bot=false,team=null){if(team===null){let counts=[0,0];for(let p of this.players.values())counts[p.team]++;team=counts[0]<=counts[1]?0:1}let p=player(id,name,team,this.players.size,bot);p.invuln=this.clock+1.7;this.players.set(id,p);return p}
+ remove(id){this.players.delete(id)}
+ input(id,i){let p=this.players.get(id);if(!p||!i||typeof i!=='object')return;const n=(v,low,high)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,low,high):0;p.input={mx:n(i.mx,-1,1),mz:n(i.mz,-1,1),yaw:n(i.yaw,-Math.PI*4,Math.PI*4),pitch:n(i.pitch,-.9,.9),heading:typeof i.heading==='number'?n(i.heading,-Math.PI*4,Math.PI*4):n(i.yaw,-Math.PI*4,Math.PI*4),aim:!!i.aim,crouch:!!i.crouch,sprint:!!i.sprint,fire:!!i.fire,reload:!!i.reload}}
+ tick(dt){this.clock+=dt;if(this.over){if(this.clock>=this.resetAt)this.restart();else return}
+ this.round=Math.max(0,this.round-dt);
+ for(let p of this.players.values()){
+ if(!p.alive){if(this.clock>=p.respawnAt){Object.assign(p,spawn(p.team,Math.floor(Math.random()*5)),{hp:100,alive:true,ammo:8,reserve:48,reloadUntil:0,invuln:this.clock+2,pitch:0,input:{},moving:false});this.events.push({type:'spawn',id:p.id})}continue}
+ if(p.bot)this.bot(p,dt);move(p,dt);
+ if(p.reloadUntil&&this.clock>=p.reloadUntil){let n=Math.min(8-p.ammo,p.reserve);p.ammo+=n;p.reserve-=n;p.reloadUntil=0;}
+ if((p.input.reload||p.ammo===0)&&p.ammo<8&&p.reserve>0&&!p.reloadUntil){p.reloadUntil=this.clock+2.05;this.events.push({type:'reload',id:p.id})}
+ if(p.input.fire&&p.ammo>0&&!p.reloadUntil&&!p.sprint&&this.clock>=p.nextFire){p.nextFire=this.clock+.48;p.ammo--;let r=cast(p,this.players.values());this.events.push({type:'shot',id:p.id,from:[r.ox,r.oy,r.oz],to:[r.x,r.y,r.z]});
+ if(r.hit&&r.hit.invuln<=this.clock){let q=r.hit;q.hp=Math.max(0,q.hp-(r.head?76:39));this.events.push({type:'hit',id:q.id,by:p.id,hp:q.hp});
+ if(q.hp===0){q.alive=false;q.moving=false;q.deaths++;q.respawnAt=this.clock+4;p.kills++;this.score[p.team]++;this.events.push({type:'down',id:q.id,by:p.id,x:q.x,z:q.z,yaw:q.yaw,dx:r.dx,dz:r.dz})}}}
+ }
+ if(this.round<=0||Math.max(...this.score)>=25){this.over=true;this.resetAt=this.clock+8;this.events.push({type:'end',score:[...this.score]})}
+ }
+ bot(p,dt){let e=null,best=999;for(let q of this.players.values()){if(q.team===p.team||!q.alive)continue;let d=mag(q.x-p.x,q.z-p.z);if(d<best){e=q;best=d}}if(!e){p.input={};return}
+ let yaw=Math.atan2(e.x-p.x,e.z-p.z);let look=cast(p,this.players.values(),yaw,0),visible=look.hit===e;
+ p.aiTimer=(p.aiTimer||0)-dt;if(p.aiTimer<=0){p.aiTimer=.65+Math.random()*1.1;p.aiSide=Math.random()<.5?-1:1}
+ let can=visible&&best<29;
+ let i={yaw,pitch:Math.atan2((e.crouch?1.06:1.4)-(p.crouch?1.03:1.53),Math.max(best,.1))+(Math.sin(this.clock*1.7+p.x)*.035),mx:can?p.aiSide*.38:(p.aiSide*.22),mz:best>13?1:best<6?-.6:.05,aim:can,fire:can&&best<26&&Math.sin(this.clock*2.5+p.x)>.02,reload:p.ammo===0};
+ if(!can&&blocked(p.x+Math.sin(yaw)*1.3,p.z+Math.cos(yaw)*1.3)){i.mx=p.aiSide;i.mz=.1}p.input=i;
+ }
+ snapshot(drain=true){return{type:'state',clock:this.clock,round:this.round,score:this.score,over:this.over,players:[...this.players.values()].map(({input,nextFire,aiTimer,aiSide,...p})=>p),events:drain?this.events.splice(0):[]}}
+ restart(){this.score=[0,0];this.round=480;this.over=false;let n=0;for(let p of this.players.values()){Object.assign(p,player(p.id,p.name,p.team,n++,p.bot),{invuln:this.clock+2})}this.events.push({type:'reset'})}
+}
