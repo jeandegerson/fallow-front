@@ -1,9 +1,9 @@
 import {faceGeometry,facePixels,shoulderSide} from './human-art.js?v=20';
 import {equipment} from './classes.js?v=18';
 import {avatarProfile} from './cover-pose.js?v=28';
-import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=28';
+import {WALLS,HOUSES,WORLD,clamp,rayBox,SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=29';
 import {reloadPose,RELOAD_SECONDS} from './life-motion.js?v=17';
-import {blendPose,spring,twoBoneMid} from './presentation.js?v=28';
+import {blendPose,spring,twoBoneMid} from './presentation.js?v=29';
 import {ImpactParticles,floorContact,separate} from './impact-visual.js';
 import {comingWorldGait} from './tcw-gait.js?v=12';
 import {crouchGait} from './crouch-gait.js?v=14';
@@ -142,7 +142,13 @@ export class Field {
   for(let [x,z,w,d] of HOUSES){this.ground('yard',x,z,w+4,d+4,'earth',.021)}
   for(let [i,o] of WALLS.entries()){
    if(o.type==='sandbag'){let along=o.w>o.d,n=Math.ceil(Math.max(o.w,o.d)/.74);for(let row=0;row<4;row++)for(let j=0;j<n;j++){let p=(j-(n-1)/2)*.72+(row%2?.13:0);let a=this.ball('sandbags',o.x+(along?p:0),.15+row*(1.10-.325)/3,o.z+(along?0:p),along?.85:.55,.35,along?.60:.85,'sandbag');a.rotation.y=row<3?rand(-.1,.1):(artNoise(i*17+j,row*5)-.5)*.2}}else{
-   let a=this.box('cover',o.x,o.h/2,o.z,o.w,o.h,o.d,o.type);if(o.type==='crate'){for(let s of [-1,1]){this.box('reinforcement',o.x+s*.46,.59,o.z,.12,1.17,o.d+.03,'darkwood');this.box('reinforcement',o.x,.59,o.z+s*.49,o.w+.03,1.17,.12,'darkwood')}}
+   let a=this.box('cover',o.x,o.h/2,o.z,o.w,o.h,o.d,o.type);if(o.type==='crate'&&o.w===1.6){
+    this.box('supply lid',o.x,.9,o.z,1.64,.07,.98,'darkwood');
+    for(const side of [-1,1]){
+     this.box('strap',o.x+.59*side,.46,o.z,.09,.94,.98,'metal');
+     for(const off of [-.17,0,.17])this.box('ammo stripe',o.x+off,.49,o.z+.48*side,.085,.35,.035,'plaster');
+    }
+   }else if(o.type==='crate'){for(let s of [-1,1]){this.box('reinforcement',o.x+s*.46,.59,o.z,.12,1.17,o.d+.03,'darkwood');this.box('reinforcement',o.x,.59,o.z+s*.49,o.w+.03,1.17,.12,'darkwood')}}
    if(o.type==='stone'||o.type==='wall'){this.box('coping',o.x,o.h+.055,o.z,o.w+.08,.13,o.d+.08,'rubble',false);}}
   }
   for(let [x,z,w,d,ruin] of HOUSES){if(!ruin){let a=this.roof(x,z,w+1,d+1,3.62,1.9);if(artNoise(x*.13+10,z*.13)>.49)a.material=this.m['roof tile'];this.box('chimney',x+w*.31,4.85,z-d*.16,.72,2,.8,'stone');let trim=this.box('door lintel',x,2.43,z-d/2,w*.25,.22,.65,'darkwood');}
@@ -581,6 +587,17 @@ export class Field {
   const low=crouchGait(c.gait.phase,gait.stride*(1-airPose),lowRun),lowBlend=d*(1-airPose);
   const body={...gait.body};
   for(const key of ['x','y','z','pitch','yaw','roll'])body[key]+=(low.body[key]-body[key])*lowBlend;
+  // Shift weight above the supporting boot. Shoulder rotation trails the hips.
+  const loadStep=Math.cos(c.gait.phase)*gait.stride*(1-airPose);
+  const moving=clamp(speed/2,0,1)*(1-airPose);
+  const patrol=moving*(1-lowBlend)*(1-c.pace)*(1-brake*.4);
+  const rush=moving*c.pace*(1-lowBlend);
+  const shoulderLag=springTo('shoulderLag',Math.sin(c.gait.phase)*moving,19,.82);
+  body.x-=(.024-.012*c.pace)*loadStep;
+  body.pitch+=.105*patrol+.085*rush+.08*moving*lowBlend*(1-lowRun);
+  body.roll+=loadStep*.024;
+  body.y-=.025*patrol+.032*rush;
+  body.yaw+=.042*shoulderLag*(1-.75*c.weight);
   const cover=c.coverBlend=blendPose(c.coverBlend||0,clamp(q.coverDepth||0,0,1)*d,dt,18,16);
   const nx=(q.coverNX||0)*Math.cos(root.rotation.y)-(q.coverNZ||0)*Math.sin(root.rotation.y);
   const nz=(q.coverNX||0)*Math.sin(root.rotation.y)+(q.coverNZ||0)*Math.cos(root.rotation.y);
@@ -642,6 +659,23 @@ export class Field {
   }
   const groundShift=clamp(-sole,-.085*(1-lowBlend),.14)*(1-.72*airPose);
   pelvis.y+=groundShift;j[2].y+=groundShift;for(let i=9;i<15;i++)j[i].y+=groundShift;
+  // Stabilise the support boot in world space and bend the knee to meet it.
+  c.plants??=[null,null];
+  for(let i=0;i<2;i++){
+   const k=9+i*3,ankle=j[k+2],hip=j[k];
+   const sy=Math.sin(root.rotation.y),cy=Math.cos(root.rotation.y);
+   if(ankle.y>.124||!moving||airPose>.05||q.wounded||cover>.1){c.plants[i]=null;continue}
+   const lock=c.plants[i]??={x:root.position.x+cy*ankle.x+sy*ankle.z,z:root.position.z-sy*ankle.x+cy*ankle.z};
+   const ax=lock.x-root.position.x,az=lock.z-root.position.z;
+   const ex=cy*ax-sy*az-ankle.x,ez=sy*ax+cy*az-ankle.z;
+   if(Math.hypot(ex,ez)>.20){c.plants[i]=null;continue}
+   const factor=clamp((.124-ankle.y)/.044,0,1);
+   const foot=V(ankle.x+ex*factor,ankle.y,ankle.z+ez*factor);
+   if(foot.subtract(hip).length()<2*L){
+    const knee=twoBoneMid(hip,foot,j[k+1],L,L);
+    j[k+1]=V(knee.x,knee.y,knee.z);j[k+2]=foot;
+   }
+  }
   // Articulated upper-body side bend; the lower body and boot targets stay put.
   const sideLean=clamp(q.coverLean||0,-1,1),upperQ=bodyQ.multiply(B.Quaternion.RotationAxis(B.Axis.Z,-.66*sideLean));
   const spine=pelvis.add(V(.10*sideLean,.055*Math.abs(sideLean),0));
@@ -653,8 +687,11 @@ export class Field {
   const gun=c.gun,armSwing=(armAngles[1]-armAngles[0])*.5;
   const carryLag=springTo('lowCarry',lowRun*armSwing,19,.76);
   const propPos=spine.add(rotate(V(.19*(1-.65*Math.abs(sideLean))+.10*carry+.024*armSwing*carry,.457-.28*carry-.19*loading.lower+.009*breath-.04*brake,.12-.075*carry+.045*carryLag*carry),upperQ));
+  const cradle=carry*(1-c.load)*(1-cover);
+  propPos.y+=cradle*(.072*patrol+.116*rush+.018*shoulderLag);
+  propPos.z+=.046*cradle*moving;
   propPos.z-=.16*recoil;propPos.y+=.04*cycleMotion;propPos.y+=.095*cover-.035*recoil;propPos.x+=.05*localHitX*flinch;gun.position.copyFrom(propPos);
-  const propTilt=springTo('propTilt',-q.pitch*c.weight+.38*carry+.60*loading.lower+.035*armSwing*carry+.08*brake);
+  const propTilt=springTo('propTilt',-q.pitch*c.weight+.38*carry-.21*cradle*rush+.60*loading.lower+.035*armSwing*carry+.08*brake);
   const propYaw=springTo('propYaw',-.10-.78*carry-.34*loading.turn+.075*armSwing*carry+body.yaw*.33);
   const propRoll=springTo('propRoll',-.24*carry+.065*armSwing*carry+ .26*loading.turn+body.roll*.55);
   const ordinaryPropPitch=propTilt-.31*recoil+bodyPitch*carry*.45+.06*localHitZ*flinch;
@@ -700,12 +737,21 @@ export class Field {
   }
   c.prone=blendPose(c.prone||0,Number(!!q.wounded),dt,7,6);
   if(c.prone>.002){
-   const step=q.moving?Math.sin((q.visualClock||0)*6):0;
-   const low=[V(0,.34,.56),V(0,.28,.39),V(0,.18,-.06)];
+   c.crawlPhase=((c.crawlPhase||0)+Math.min(dist,.15)*6.7)%(2*Math.PI);
+   c.pull=blendPose(c.pull||0,Number(!!q.moving),dt,9,6);
+   const step=Math.sin(c.crawlPhase)*c.pull,drive=Math.sin(2*c.crawlPhase)*c.pull;
+   const shift=.044*step,lift=.022*Math.abs(step),slide=.045*drive;
+   const low=[V(shift,.31+lift,.56+slide),V(shift,.24+lift,.39+slide),V(-shift*.7,.17+lift,-.06+slide)];
    for(const sign of [-1,1]){
-    const k=sign<0?3:6,t=sign*step;
-    low[k]=V(.19*sign,.27,.35);low[k+1]=V(.32*sign,.085,.43+t*.14);low[k+2]=V(.23*sign,.07,.7+t*.15);
-    low[k+6]=V(.11*sign,.17,-.09);low[k+7]=V(sign*(.22-.08*t),.12,-.41-.05*t);low[k+8]=V(sign*.15,.11,-.75-.09*t);
+    const k=sign<0?3:6,t=sign*step,flex=Math.max(0,-t);
+    const reach=Math.max(0,sign*Math.cos(c.crawlPhase))*c.pull;
+    low[k]=V(.19*sign+shift,.24+lift,.35+slide+.042*t);
+    low[k+1]=V(.32*sign,.085+.05*reach,.43+t*.16);
+    low[k+2]=V(.22*sign,.07+.06*reach,.70+t*.17);
+    low[k+6]=V(.11*sign-shift*.7,.16,-.09-.04*t);
+    low[k+7]=V(sign*(.22+.18*flex),.11,-.42+.20*flex);
+    low[k+8]=V(sign*(.15+.08*flex),.10+.045*flex,-.77+.24*flex);
+    feet[(sign+1)/2]=B.Quaternion.Slerp(feet[(sign+1)/2],legQ(1.28-.32*flex),c.prone);
    }
    for(let i=0;i<15;i++)j[i]=B.Vector3.Lerp(j[i],low[i],c.prone);
   }

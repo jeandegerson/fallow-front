@@ -1,8 +1,9 @@
+import {depots} from './supply.js';
 import {avatarProfile} from './cover-pose.js?v=28';
 // Fictional NPC behaviour for this particular game map.
 // All movement is passed through the same player input and collision code.
 import {NavGrid} from './nav.js?v=11';
-import {makeShelters,sheltered,chooseShelter} from './cover.js?v=28';
+import {makeShelters,sheltered,chooseShelter} from './cover.js?v=29';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -140,6 +141,40 @@ export class BotBrains{
   }
   s.nextThink=clock+.18+this.rng()*.08;
  }
+ rescueSafe(p,s,players,clock,goal){
+  // Remember a sighting briefly so turning to the patient cannot erase danger.
+  if(!s.scanAt||clock>=s.scanAt){
+   s.scanAt=clock+.14;s.threats??=new Map();
+   for(const e of players){
+    if(!e.alive||e.wounded||e.team===p.team){s.threats.delete(e.id);continue}
+    if(dist(p,e)<=30&&this.sense(p,e))s.threats.set(e.id,{x:e.x,z:e.z,h:avatarProfile(e).eyeHeight,until:clock+3});
+   }
+   if(p.hp<s.lastHP)s.unsafeUntil=clock+2;
+   s.lastHP=p.hp;
+  }
+  if(clock<s.unsafeUntil)return false;
+  for(const [id,e] of s.threats){
+   if(clock>=e.until){s.threats.delete(id);continue}
+   const protectedAt=(a,h)=>{
+    for(const side of [-.23,.23]){
+     const dx=a.x-e.x,dz=a.z-e.z,k=side/Math.max(.1,Math.hypot(dx,dz));
+     if(!this.walls.some(o=>this.rayBox(e.x,e.h,e.z,dx+dz*k,h-e.h,dz-dx*k,o)<.99))return false;
+    }
+    return true;
+   };
+   if(!protectedAt(p,1.25)||!protectedAt(goal,.48))return false;
+   if(dist(p,goal)>1.85){
+    this.route(p,s,goal,clock);
+    let from=p;
+    for(const to of [...s.route,goal]){
+     const n=Math.ceil(dist(from,to)/.65);
+     for(let i=1;i<=n;i++)if(!protectedAt({x:from.x+(to.x-from.x)*i/n,z:from.z+(to.z-from.z)*i/n},1.25))return false;
+     from=to;
+    }
+   }
+  }
+  return true;
+ }
  aid(p,s,players,clock){
   if(!p.wounded&&!p.kits)return;
   if(!s.aidAt||clock>=s.aidAt){
@@ -159,6 +194,10 @@ export class BotBrains{
   const idle={mx:0,mz:0,yaw:p.yaw,pitch:0};
   if(p.wounded&&(!goal||dist(p,goal)<.65||players.some(q=>q.healing===p.id)))return idle;
   if(!goal)return;
+  if(!p.wounded&&!this.rescueSafe(p,s,players,clock,goal)){
+   s.patient=null;s.route=[];s.planned=null;s.nextThink=0;s.aidAt=clock+.65;
+   return;
+  }
   const d=dist(p,goal);
   if(!p.wounded&&d<1.85&&!this.walls.some(w=>this.rayBox(p.x,.45,p.z,goal.x-p.x,0,goal.z-p.z,w)<1)){
    return {...idle,yaw:Math.atan2(goal.x-p.x,goal.z-p.z),slot:'kit',heal:true,crouch:true};
@@ -166,12 +205,20 @@ export class BotBrains{
   this.route(p,s,goal,clock);
   while(s.route.length&&dist(p,s.route[0])<.48)s.route.shift();
   const next=s.route[0]||goal;
-  return {...idle,mz:1,sprint:!p.wounded&&d>4,yaw:Math.atan2(next.x-p.x,next.z-p.z)};
+  const guarded=!p.wounded&&s.threats?.size>0;
+  return {...idle,mz:1,crouch:guarded,sprint:!p.wounded&&!guarded&&d>4,yaw:Math.atan2(next.x-p.x,next.z-p.z)};
  }
  input(p,players,clock,dt){
   const s=this.state(p,clock);
   const care=this.aid(p,s,players,clock);
   if(care)return care;
+  if(!p.wounded&&!p.reserve&&!p.ammo){
+   const depot=depots[p.team],goal={x:depot.x,z:depot.z+(p.team?-1.5:1.5)};
+   this.route(p,s,goal,clock);
+   while(s.route.length&&dist(p,s.route[0])<.6)s.route.shift();
+   const next=s.route[0]||goal;
+   return {mx:0,mz:1,sprint:true,yaw:Math.atan2(next.x-p.x,next.z-p.z),pitch:0};
+  }
   if(clock>=s.nextThink)this.decide(p,s,players,clock);
   if(clock-s.lastCheck>.95){
    if(s.desired&&Math.hypot(p.x-s.lastX,p.z-s.lastZ)<.28){s.nextPlan=0;s.route=[];if(!s.cover&&s.mode==='explore'){s.patrol=(s.patrol+1)%PATROL.length;s.goal=this.patrolGoal(p,s)}}

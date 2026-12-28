@@ -1,10 +1,11 @@
+import {depots} from './supply.js';
 import {CLASSES,equipment,classId} from './classes.js?v=18';
-import {Field} from './world.js?v=28';
-import {patient,Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=28';
-import {opponentInView} from './presentation.js?v=28';
-import {FieldSound} from './ambience.js?v=28';
+import {Field} from './world.js?v=29';
+import {patient,Match,move,blocked,clamp,angleDiff,gameSpread,WALLS,WORLD,spawn} from './sim.js?v=29';
+import {opponentInView} from './presentation.js?v=29';
+import {FieldSound} from './ambience.js?v=29';
 import {analogSpeed,crouchAnalogSpeed} from './life-motion.js?v=17';
-import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=28';
+import {SPRINT_SPEED,CROUCH_RUN_SPEED} from './sim.js?v=29';
 import {SERVER_URL} from './config.js';
 const $=id=>document.getElementById(id), canvas=$('world'), keys=new Set();
 const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1;
@@ -180,6 +181,7 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state
  else if(e.type==='throw'){field.throwGesture(e);if(e.id===selfId)ambience?.cue('gear',.32,0,1.1)}
  else if(e.type==='blast'){field.blast(e);const d=Math.hypot(e.x-viewPlayer.x,e.z-viewPlayer.z);if(d<58){const vol=Math.max(.05,1-d/58);if(!ambience?.recording('shot',vol*.8,0,0,.64))soundShot(vol*.28);ambience?.cue('thump',vol*.8,0,.66);if(d<14)field.recoil=.045*(1-d/14);}}
  else if(e.type==='hit'){const victim=incoming.get(e.id)||players.get(e.id);field.hit(e,incoming.get(e.by)||players.get(e.by),victim);if(victim){const d=Math.hypot(victim.x-viewPlayer.x,victim.z-viewPlayer.z);if(!ambience?.cue('thump',.31*Math.max(0,1-d/24),0,.84))impactSound(.15*Math.max(0,1-d/24))}if(e.by===selfId){$('hitmarker').dataset.region=e.region||'chest';$('hitmarker').style.opacity=1;setTimeout(()=>$('hitmarker').style.opacity=0,100);clickSound()}if(e.id===selfId){$('damage').style.opacity=.65;setTimeout(()=>$('damage').style.opacity=0,160)}}
+ else if(e.type==='resupply'&&e.id===selfId)toast('Ammunition replenished');
  else if(e.type==='revive'&&(e.id===selfId||e.by===selfId))toast(e.id===selfId?'Back on your feet':'Ally treated');
  else if(e.type==='wound'&&e.id===selfId)toast('Wounded · Crawl to safety and wait for aid');
  else if(e.type==='down'){let target=incoming.get(e.id)||players.get(e.id),killer=incoming.get(e.by)||players.get(e.by);field.ragdoll(e,target?.team||0);feed(killer?.name||'Soldier',target?.name||'Soldier');}
@@ -190,12 +192,13 @@ function applyState(s,first=false){if(!s||!Array.isArray(s.players))return;state
   slot='rifle';aim=crouch=fire=reload=switchPending=false;tapUntil=throwHeldAt=0;
  }
  if(switchPending&&(p.throwConsumed||0)>=throwSeq){slot='kit';switchPending=false;}wasAlive=p.alive;players=incoming;field.syncThrowables(s.grenades||[]);
- $('aidHint').hidden=false; $('score0').textContent=s.score[0];$('score1').textContent=s.score[1];$('clock').textContent=formatTime(s.round);$('teamname').textContent=p.team?'EMBER':'ABLE';$('playername').textContent=p.name.toUpperCase()+' · '+classId(p.classId).toUpperCase();updateSlotHUD(p);$('health').textContent=p.hp;$('healthfill').style.width=p.hp+'%';$('hint').textContent=p.wounded||slot==='kit'?'':p.reloadUntil?'RELOADING…':p.ammo===0?'OUT OF AMMO · R RELOAD':crouch?'CROUCHED · C STAND':'R RELOAD · C CROUCH';
+ $('aidHint').hidden=false; $('score0').textContent=s.score[0];$('score1').textContent=s.score[1];$('clock').textContent=formatTime(s.round);$('teamname').textContent=p.team?'EMBER':'ABLE';$('playername').textContent=p.name.toUpperCase()+' · '+classId(p.classId).toUpperCase();updateSlotHUD(p);$('health').textContent=p.hp;$('healthfill').style.width=p.hp+'%';$('hint').textContent=p.wounded||slot==='kit'?'':p.reloadUntil?'RELOADING…':p.ammo===0?'OUT OF AMMO · RETURN TO BASE':crouch?'CROUCHED · C STAND':'R RELOAD · C CROUCH';
  if(s.over){$('announcement').hidden=false;$('announceTitle').textContent=s.score[0]===s.score[1]?'DRAW':(s.score[p.team]>s.score[1-p.team]?'VICTORY':'DEFEAT');$('announceSub').textContent='Next round in a moment.'}else if(!p.alive){$('announcement').hidden=false;$('announceTitle').textContent='DOWN';$('announceSub').textContent='Reinforcements in '+Math.max(1,Math.ceil(p.respawnAt-s.clock))+'s'}else $('announcement').hidden=true;
  if(scoreOpen)drawScores();drawMap(p);
 }
 function feed(a,b){let row=document.createElement('div');row.className='feedline';row.append(document.createTextNode(a+'  ›  '));let x=document.createElement('span');x.textContent=b;row.append(x);$('feed').prepend(row);while($('feed').children.length>4)$('feed').lastElementChild.remove();setTimeout(()=>row.remove(),5500)}
-function drawMap(p){let c=$('map').getContext('2d'),w=154,k=1.04,fn=(x,z)=>[77+x*k,77-z*k];c.clearRect(0,0,w,w);c.fillStyle='#202c22d9';c.fillRect(0,0,w,w);c.strokeStyle='#b4b19b3e';c.lineWidth=7;c.beginPath();c.moveTo(77,10);c.lineTo(77,144);c.moveTo(9,77);c.lineTo(145,77);c.stroke();c.fillStyle='#b5b7a36b';for(let o of WALLS){let [x,z]=fn(o.x-o.w/2,o.z+o.d/2);c.fillRect(x,z,Math.max(1,o.w*k),Math.max(1,o.d*k))}for(let q of players.values()){if(!q.alive||q.team!==p.team||q.id===p.id)continue;let [x,z]=fn(q.x,q.z);if(q.wounded){c.fillStyle='#ffd18a';c.fillRect(x-5,z-1,10,3);c.fillRect(x-1,z-5,3,10);continue}c.fillStyle='#98b6a0';c.beginPath();c.arc(x,z,2.1,0,Math.PI*2);c.fill()}let [x,z]=fn(p.x,p.z);c.save();c.translate(x,z);c.rotate(yaw);c.fillStyle='#f7ead0';c.beginPath();c.moveTo(0,-6);c.lineTo(4,4);c.lineTo(0,2);c.lineTo(-4,4);c.closePath();c.fill();c.restore()}
+function drawMap(p){let c=$('map').getContext('2d'),w=154,k=1.04,fn=(x,z)=>[77+x*k,77-z*k];c.clearRect(0,0,w,w);c.fillStyle='#202c22d9';c.fillRect(0,0,w,w);c.strokeStyle='#b4b19b3e';c.lineWidth=7;c.beginPath();c.moveTo(77,10);c.lineTo(77,144);c.moveTo(9,77);c.lineTo(145,77);c.stroke();c.fillStyle='#b5b7a36b';for(let o of WALLS){let [x,z]=fn(o.x-o.w/2,o.z+o.d/2);c.fillRect(x,z,Math.max(1,o.w*k),Math.max(1,o.d*k))}const depot=depots[p.team],mark=fn(depot.x,depot.z);c.fillStyle='#ffd17a';for(const off of [-4,0,4])c.fillRect(mark[0]+off,mark[1]-4,2,8);
+ for(let q of players.values()){if(!q.alive||q.team!==p.team||q.id===p.id)continue;let [x,z]=fn(q.x,q.z);if(q.wounded){c.fillStyle='#ffd18a';c.fillRect(x-5,z-1,10,3);c.fillRect(x-1,z-5,3,10);continue}c.fillStyle='#98b6a0';c.beginPath();c.arc(x,z,2.1,0,Math.PI*2);c.fill()}let [x,z]=fn(p.x,p.z);c.save();c.translate(x,z);c.rotate(yaw);c.fillStyle='#f7ead0';c.beginPath();c.moveTo(0,-6);c.lineTo(4,4);c.lineTo(0,2);c.lineTo(-4,4);c.closePath();c.fill();c.restore()}
 function drawScores(){let div=$('scores');div.replaceChildren();let t=document.createElement('table'),head=document.createElement('tr');for(let s of ['CALLSIGN','TEAM','SCORE','DOWN']){let h=document.createElement('th');h.textContent=s;head.append(h)}t.append(head);for(let p of [...players.values()].sort((a,b)=>a.team-b.team||b.kills-a.kills)){let tr=document.createElement('tr');tr.className='t'+p.team;for(let s of [p.name+(p.bot?' [AI]':p.id===selfId?' (YOU)':''),p.team?'EMBER':'ABLE',p.kills,p.deaths]){let td=document.createElement('td');td.textContent=s;tr.append(td)}t.append(tr)}div.append(t)}
 function toggleScores(on){if(mode==='menu')return;if(on)clearStick();scoreOpen=on;$('scoreboard').hidden=!on;if(on)drawScores()}
 function pauseGame(){ambience?.weather(viewPlayer,true);if(mode==='menu')return;paused=true;resetInput();$('pausemenu').hidden=false;$('pausedesc').textContent=mode==='online'?'The room continues while you are paused.':'Practice is paused.';if(document.pointerLockElement)document.exitPointerLock()}
@@ -219,7 +222,7 @@ function updateSlotHUD(p){
   $('aidHint').textContent=p.wounded?'':!p.kits?'Kit used':p.progress?'Treating '+(players.get(p.healing)?.name||'ally')+' · '+Math.floor(p.progress/3*100)+'%':ally?'Hold fire to heal '+ally.name:'Move close to a wounded ally';
   return;
  }
- $('fire').disabled=false;$('aidHint').textContent='';
+ $('fire').disabled=false;$('aidHint').textContent=!p.ammo&&!p.reserve?'Return to the gold ammunition marker at base':'';
  const grenade=slot==='grenade',count=p.grenadeCount??0;
  $('weaponname').textContent=grenade?'GRENADE':equipment(p).name.toUpperCase();
  $('ammo').textContent=grenade?String(count):String(p.ammo).padStart(2,'0');$('reservewrap').hidden=grenade;$('reserve').textContent=p.reserve;
