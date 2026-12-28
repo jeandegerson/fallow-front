@@ -3,7 +3,7 @@ import {avatarProfile} from './cover-pose.js?v=28';
 // Fictional NPC behaviour for this particular game map.
 // All movement is passed through the same player input and collision code.
 import {NavGrid} from './nav.js?v=11';
-import {makeShelters,sheltered,chooseShelter} from './cover.js?v=32';
+import {makeShelters,sheltered,chooseShelter} from './cover.js?v=33';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));

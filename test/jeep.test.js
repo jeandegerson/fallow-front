@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Match,blocked} from '../docs/sim.js';
 import {damage} from '../docs/jeep.js';
 function setup(){
- const m=new Match('jeeps'),j=m.cars[0];
+ const m=new Match('jeeps',Math.random,true),j=m.cars[0];
  const run=n=>{for(let k=0;k<n;k++)m.tick(1/30)};
  const p=m.add('driver','Driver',false,0);
  m.input(p.id,{ride:1});run(1);assert.equal(p.seat,0);
@@ -84,4 +84,10 @@ test('stone wall sends jeep backwards even under throttle',()=>{
  Object.assign(j,{x:-5,z:-33,yaw:0,v:11});
  m.input(p.id,{mz:1});run(6);assert.ok(j.v< -2);
  const z=j.z;run(4);assert.ok(j.z<z);
+});
+test('default matches stay infantry-only after restart',()=>{
+ const m=new Match('infantry');
+ assert.deepEqual(m.snapshot().cars,[]);
+ m.restart();m.tick(1/30);
+ assert.deepEqual(m.snapshot().cars,[]);
 });
